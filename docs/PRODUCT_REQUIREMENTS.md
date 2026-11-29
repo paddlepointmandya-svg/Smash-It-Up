@@ -67,7 +67,7 @@ Priorities: **P0** = must for go-live, **P1** = soon after, **P2** = later.
 | ID | Requirement | Pri | Phase |
 |---|---|---|---|
 | BK-01 | Browse availability by date (today + configurable window, default 14 days) | P0 | 2–3 |
-| BK-02 | Durations configurable (default 30/60/90/120 min) on a 30-minute grid | P0 | 2 |
+| BK-02 | Durations configurable on a 30-minute grid (Smash It Up: 60/90/120 min — minimum 1 hour) | P0 | 2 |
 | BK-03 | Price shown before booking; computed server-side from pricing rules (peak/off-peak, weekday/weekend, per court) | P0 | 2 |
 | BK-04 | Phone verification by OTP before a slot is held | P0 | 1–3 |
 | BK-05 | Slot **hold** (default 10 min) while paying; expires automatically | P0 | 2 |
@@ -122,21 +122,21 @@ Monthly/quarterly/annual plans, prepaid session packs/credits, off-peak packages
 ### J. Reporting (Phase 7)
 Daily/weekly/monthly revenue, utilisation (per court, per hour), court-wise revenue, peak hours, cancellations, no-shows, product sales, rental and membership income, inventory valuation, payment reconciliation (provider vs ledger vs cash). CSV + PDF export.
 
-## 5. Business rules (configurable defaults — **confirm with owner**)
+## 5. Business rules (all configurable in Admin → Settings; ✅ = confirmed by the owner 2026-11-29)
 
 | Rule | Default | Where |
 |---|---|---|
-| Operating hours | 06:00–23:00 daily (placeholder) | `court_operating_hours` |
+| Operating hours | ✅ 05:00–23:00 every day | `court_operating_hours` |
 | Slot grid | 30 min | booking policy |
-| Durations | 30, 60, 90, 120 min | booking policy |
+| Durations | ✅ minimum 1 hour: 60, 90, 120 min | booking policy |
 | Hold time | 10 min | booking policy |
 | Advance window | 14 days | booking policy |
 | Lead time (online) | 0 min (any future slot start) | booking policy |
 | Reception | may book the current in-progress slot | engine rule |
-| Cancellation cutoff (customer) | 4 h before start; 100% refund before cutoff | booking policy |
+| Cancellation (customer and staff "policy" refunds) | ✅ ≥ 24 h before start → 60% refund; later → no refund. Players may still cancel online until the start (frees the court for resale). Online reschedules close at the 24 h cutoff. Unconfirmed holds cancel free | booking policy |
 | Check-in window | opens 30 min before start | booking policy |
 | No-show grace | 15 min after start | booking policy |
-| Pricing (placeholder) | Off-peak ₹400/h (Mon–Fri 06:00–17:00); Peak ₹600/h (Mon–Fri 17:00–23:00, Sat–Sun all day) | `pricing_rules` |
+| Pricing (**placeholder — confirm**) | Off-peak ₹400/h (Mon–Fri 05:00–17:00); Peak ₹600/h (Mon–Fri 17:00–23:00, Sat–Sun all day) | `pricing_rules` |
 | GST | 18%, prices GST-inclusive (configurable; confirm with accountant) | booking policy |
 
 ## 6. Non-functional requirements

@@ -41,6 +41,10 @@ the suite drops/recreates the `public` schema of that DB and migrates from empty
   `lock_sale_bookings` / `commerce.lock_sale_bookings_rows`; re-reads under a lock need `populate_existing`.
   Never lock a court after a booking (raise `concurrent_update`; webhooks retry it via `TRANSIENT_CODES`).
 
+## Smash It Up business rules (owner-confirmed 2026-11-29; `app/seed_venue.py`, `tests/test_business_rules.py`)
+Open 05:00–23:00 every day · bookings 60/90/120 min (minimum 1 h) · cancel ≥ 24 h before start → 60% refund, later
+→ no refund but players may still cancel until the start · online reschedule closes at 24 h · prices still placeholders.
+
 ## Booking invariants (do not weaken)
 1. `ex_bookings_court_no_overlap`: EXCLUDE (court_id =, time_range &&) WHERE status IN (held, confirmed, checked_in).
 2. Every occupancy change locks the court row first (`facilities.lock_court`, `FOR NO KEY UPDATE`).

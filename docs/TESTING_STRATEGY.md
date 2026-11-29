@@ -25,7 +25,8 @@
 | Overlapping bookings | `test_booking_engine.py::test_overlap_rejected_adjacent_and_other_court_allowed`, `::test_database_constraint_blocks_overlap_even_without_the_engine`, `test_booking_concurrency.py::test_exclusion_constraint_serialises_raw_concurrent_inserts` |
 | Expired holds | `test_booking_engine.py::test_expired_hold_frees_the_slot_and_is_expired_by_next_writer`, `::test_sweeper_expires_and_finishes_sessions`, `::test_hold_limit_per_customer` |
 | Payment failures / late payments | `test_payments.py::test_failed_payment_keeps_hold_and_retry_succeeds`, `::test_late_payment_reconfirms_when_slot_still_free`, `::test_late_payment_refunded_when_slot_taken`, `::test_amount_mismatch_never_confirms` |
-| Cancellation | `test_payments.py::test_customer_cancellation_policy` (before cutoff → refund; after → 409) |
+| Cancellation | `test_business_rules.py` (≥ 24 h → 60%, exactly 24 h → 60%, 23.5 h → 0, same day → 0, after start → 409, staff "policy" mode, free hold cancel), `test_payments.py::test_customer_cancellation_policy`, `frontend/e2e/customer-cancel.spec.ts` (dialog shows the exact refund / "No refund") |
+| Venue rules (owner-confirmed) | `test_business_rules.py` — 05:00–23:00 every day, minimum 1 hour, public policy values |
 | Maintenance blocking | `test_booking_engine.py::test_maintenance_block_prevents_bookings_and_detects_conflicts`, `test_booking_concurrency.py::test_block_and_booking_race_never_both_succeed` |
 | Walk-in bookings | `test_payments.py::test_reception_cannot_refund_but_manager_can` (walk-in cash), `::test_pay_later_then_collect_and_overpayment_guard` |
 | QR bookings | `test_flow_smoke.py::test_qr_to_checkin_happy_path`, `test_qr_and_venue.py::test_qr_booking_records_source_and_code`, `::test_rotating_a_qr_code_disables_the_old_sticker` |

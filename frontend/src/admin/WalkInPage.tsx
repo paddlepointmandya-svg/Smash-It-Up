@@ -188,7 +188,7 @@ export function WalkInPage() {
               </button>
             );
           })}
-          {(facility.data?.policy.allowed_durations ?? [30, 60, 90, 120]).map((m) => (
+          {(facility.data?.policy.allowed_durations ?? [60, 90, 120]).map((m) => (
             <button
               key={m}
               type="button"

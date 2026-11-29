@@ -235,7 +235,7 @@ export function RescheduleDialog({ target, onClose }: { target: ActionTarget; on
   const [customPrice, setCustomPrice] = useState("");
   const override = customPrice.trim() ? rupeesToPaise(customPrice) : undefined;
   const facility = useFacility();
-  const durations = facility.data?.policy.allowed_durations ?? [30, 60, 90, 120];
+  const durations = facility.data?.policy.allowed_durations ?? [60, 90, 120];
   const today = ymdIST();
   const [date, setDate] = useState(ymdIST(new Date(target.start_at)));
   const [duration, setDuration] = useState(target.duration_minutes ?? 60);

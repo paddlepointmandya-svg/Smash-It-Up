@@ -54,6 +54,13 @@ export function ContactPage() {
                 Cancel online up to {durationLabel(f.policy.cancellation_cutoff_minutes)} before start for a{" "}
                 {f.policy.refund_percent_before_cutoff}% refund.
               </li>
+              {f.policy.late_cancellation_allowed ? (
+                <li>
+                  Later cancellations{" "}
+                  {f.policy.refund_percent_after_cutoff > 0 ? `get a ${f.policy.refund_percent_after_cutoff}% refund` : "aren't refunded"}, but
+                  you can still cancel to free the court.
+                </li>
+              ) : null}
             </ul>
           </Card>
         </>

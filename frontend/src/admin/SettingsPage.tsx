@@ -67,6 +67,9 @@ export function SettingsPage() {
             {(p) => <Input {...p} type="number" min={0} value={draft.cancellation_cutoff_minutes} onChange={num("cancellation_cutoff_minutes")} />}
           </Field>
           <Field label="Refund before that (%)">{(p) => <Input {...p} type="number" min={0} max={100} value={draft.refund_percent_before_cutoff} onChange={num("refund_percent_before_cutoff")} />}</Field>
+          <Field label="Refund for later cancellations (%)" hint="Cannot be higher than the refund before the cutoff.">
+            {(p) => <Input {...p} type="number" min={0} max={100} value={draft.refund_percent_after_cutoff} onChange={num("refund_percent_after_cutoff")} />}
+          </Field>
           <Field label="Check-in opens (minutes before start)">
             {(p) => <Input {...p} type="number" min={0} max={240} value={draft.checkin_opens_minutes_before} onChange={num("checkin_opens_minutes_before")} />}
           </Field>
@@ -83,6 +86,7 @@ export function SettingsPage() {
         {(
           [
             ["customer_can_reschedule", "Players can move bookings online (same price only)"],
+            ["late_cancellation_allowed", "Players can still cancel after the cutoff (frees the court; later-cancellation refund applies)"],
             ["assume_attended_if_not_checked_in", "Treat unchecked bookings as played when the session ends"],
           ] as const
         ).map(([key, label]) => (

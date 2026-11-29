@@ -452,10 +452,39 @@ def reoccupy_after_payment(db: Session, booking: Booking, actor: Actor, *, reaso
     return True
 
 
-def assert_customer_can_change(booking: Booking, policy: BookingPolicy, *, now: datetime) -> None:
-    """Customers may cancel/move a held booking any time, a confirmed one only before the cutoff."""
+def change_deadline(booking: Booking, policy: BookingPolicy) -> datetime:
+    """Last moment for a policy-refund cancellation or an online reschedule."""
+    return booking.start_at - timedelta(minutes=policy.cancellation_cutoff_minutes)
+
+
+def cancellation_refund_percent(booking: Booking, policy: BookingPolicy, *, now: datetime) -> int:
+    """Share of the kept money refunded if this booking is cancelled now (a hold was never confirmed: 100 %)."""
+    if booking.status == "held":
+        return 100
+    return (
+        policy.refund_percent_before_cutoff
+        if now <= change_deadline(booking, policy)
+        else policy.refund_percent_after_cutoff
+    )
+
+
+def customer_can_cancel(booking: Booking, policy: BookingPolicy, *, now: datetime) -> bool:
+    if booking.status == "held":
+        return True
+    if booking.status != "confirmed":
+        return False
+    return now <= change_deadline(booking, policy) or (policy.late_cancellation_allowed and now < booking.start_at)
+
+
+def assert_customer_can_change(
+    booking: Booking, policy: BookingPolicy, *, now: datetime, action: Literal["cancel", "reschedule"] = "reschedule"
+) -> None:
+    """Customers may cancel/move a held booking any time. A confirmed one may be moved before the cutoff, and
+    cancelled before the cutoff (policy refund) or, if the venue allows, until the start (late refund, often 0)."""
     if booking.status == "confirmed":
-        deadline = booking.start_at - timedelta(minutes=policy.cancellation_cutoff_minutes)
+        if action == "cancel" and customer_can_cancel(booking, policy, now=now):
+            return
+        deadline = change_deadline(booking, policy)
         if now > deadline:
             hours = policy.cancellation_cutoff_minutes / 60
             raise Conflict(
@@ -753,9 +782,12 @@ __all__ = [
     "ValidatedSlot",
     "assert_customer_can_change",
     "cancel",
+    "cancellation_refund_percent",
+    "change_deadline",
     "check_in",
     "check_out",
     "create_booking",
+    "customer_can_cancel",
     "expire_stale_holds",
     "find_by_reference",
     "get_booking",

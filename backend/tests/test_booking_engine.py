@@ -104,10 +104,11 @@ def test_database_constraint_blocks_overlap_even_without_the_engine(db, v):
 @pytest.mark.parametrize(
     ("start", "minutes", "expected"),
     [
-        (ist(2026, 12, 1, 5), 60, "outside_operating_hours"),
+        (ist(2026, 12, 2, 4, 30), 60, "outside_operating_hours"),  # opens 05:00
         (ist(2026, 12, 1, 22, 30), 60, "outside_operating_hours"),
         (ist(2026, 12, 1, 18, 15), 60, "invalid_slot_alignment"),
         (ist(2026, 12, 1, 18), 45, "invalid_duration"),
+        (ist(2026, 12, 1, 18), 30, "invalid_duration"),  # minimum 1 hour
         (ist(2026, 12, 1, 9), 60, "in_the_past"),
         (ist(2026, 12, 20, 18), 60, "too_far_in_advance"),
     ],

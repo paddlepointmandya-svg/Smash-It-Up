@@ -1,9 +1,9 @@
 import { useMutation, useQueryClient } from "@tanstack/react-query";
 import { useState } from "react";
 import { Link, useNavigate } from "react-router";
-import { Button, ButtonLink, Card, Countdown, Dialog, EmptyState, ErrorNotice, Skeleton, Spinner, StatusPill, Tabs, useToast } from "../design-system";
+import { Button, ButtonLink, Card, Countdown, Dialog, EmptyState, ErrorNotice, Notice, Skeleton, Spinner, StatusPill, Tabs, useToast } from "../design-system";
 import { api, logout } from "../lib/api";
-import { formatDateTime, formatDay, formatPaise, formatRange } from "../lib/format";
+import { durationLabel, formatDateTime, formatDay, formatPaise, formatRange } from "../lib/format";
 import { useFacility, useMyBookings } from "../lib/queries";
 import { customerCancelMessage, paymentPillValue } from "../lib/refunds";
 import { localPath, savePendingCheckout } from "../lib/selection";
@@ -142,7 +142,8 @@ function CancelDialog({ booking: b, onClose }: { booking: Booking; onClose: () =
   const qc = useQueryClient();
   const toast = useToast();
   const facility = useFacility();
-  const percent = facility.data?.policy.refund_percent_before_cutoff ?? 100;
+  const policy = facility.data?.policy;
+  const cutoff = policy ? durationLabel(policy.cancellation_cutoff_minutes) : null;
   const cancel = useMutation({
     mutationFn: () => api<Booking>(`/me/bookings/${b.id}/cancel`, { method: "POST", audience: "customer", body: { reason: null } }),
     onSuccess: async (out) => {
@@ -177,10 +178,18 @@ function CancelDialog({ booking: b, onClose }: { booking: Booking; onClose: () =
           {b.court.name}, {formatDateTime(b.start_at)}.
         </p>
         {b.status === "confirmed" && b.paid_paise > 0 ? (
-          <p className="text-mist">
-            You'll get a {percent}% refund ({formatPaise(Math.round((b.paid_paise * percent) / 100))}) to your original payment method.
-            {b.change_deadline ? ` Online cancellation is open until ${formatDateTime(b.change_deadline)}.` : ""}
-          </p>
+          b.refund_if_cancelled_paise > 0 ? (
+            <p className="text-mist">
+              You'll get a {b.refund_if_cancelled_percent}% refund ({formatPaise(b.refund_if_cancelled_paise)}). Online payments go
+              back to your original payment method; cash and UPI paid at the desk are refunded there.
+              {b.change_deadline ? ` This refund applies until ${formatDateTime(b.change_deadline)}.` : ""}
+            </p>
+          ) : (
+            <Notice tone="warn" title="No refund">
+              {cutoff ? `It's less than ${cutoff} before your session, so ` : ""}cancelling now doesn't refund anything. It does free the
+              court for other players.
+            </Notice>
+          )
         ) : (
           <p className="text-mist">Nothing has been charged, so there's nothing to refund.</p>
         )}

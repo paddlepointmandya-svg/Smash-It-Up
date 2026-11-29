@@ -10,7 +10,7 @@ import re
 import uuid
 from collections.abc import Iterable
 from dataclasses import dataclass
-from datetime import datetime, timedelta
+from datetime import datetime
 from typing import Literal
 
 from sqlalchemy import select
@@ -200,20 +200,16 @@ def cancel_by_customer(
 ) -> Booking:
     booking = owned_booking(db, principal, booking_id, facility=facility, lock=True)
     policy = get_booking_policy(db, booking.facility_id)
-    engine.assert_customer_can_change(booking, policy, now=clock.now())
+    now = clock.now()
+    engine.assert_customer_can_change(booking, policy, now=now, action="cancel")
+    percent = engine.cancellation_refund_percent(booking, policy, now=now)  # before the status changes
     engine.cancel(db, booking, principal.actor, reason=reason or "customer_cancelled")
     if booking.sale_id is not None:
         sale = commerce.lock_sale(db, booking.sale_id)
         commerce.cancel_open_payments(db, sale)
-        net = commerce.balances(sale).net_paid
-        if net > 0:
-            commerce.refund_sale(
-                db,
-                sale,
-                percent_of(net, policy.refund_percent_before_cutoff),
-                reason="customer_cancellation",
-                actor=principal.actor,
-            )
+        amount = percent_of(commerce.balances(sale).net_paid, percent)
+        if amount > 0:
+            commerce.refund_sale(db, sale, amount, reason=f"customer_cancellation ({percent}%)", actor=principal.actor)
         else:
             commerce.recompute_sale(db, sale)
     return booking
@@ -331,11 +327,11 @@ def cancel_by_staff(
     policy = get_booking_policy(db, facility.id)
     sale = commerce.lock_sale(db, booking.sale_id) if booking.sale_id else None
     net = commerce.balances(sale).net_paid if sale else 0
-    before_cutoff = clock.now() <= booking.start_at - timedelta(minutes=policy.cancellation_cutoff_minutes)
+    policy_percent = engine.cancellation_refund_percent(booking, policy, now=clock.now())
     amount = {
         "none": 0,
         "full": net,
-        "policy": percent_of(net, policy.refund_percent_before_cutoff) if before_cutoff else 0,
+        "policy": percent_of(net, policy_percent),
         "custom": min(max(refund_amount_paise or 0, 0), net),
     }[refund_mode]
     if amount > 0:

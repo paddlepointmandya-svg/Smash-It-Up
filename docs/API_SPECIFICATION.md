@@ -46,7 +46,7 @@ Base URL: `/api/v1` · JSON only · interactive schema at `/api/docs` (OpenAPI 3
 ## 4. Public (no auth)
 | Method | Path | Notes |
 |---|---|---|
-| GET | `/public/facilities/{slug}` | name, address, maps link, courts, public policy (durations, window, hold minutes) |
+| GET | `/public/facilities/{slug}` | name, address, maps link, courts, public policy (durations, window, hold minutes, `cancellation_cutoff_minutes`, `refund_percent_before_cutoff`, `refund_percent_after_cutoff`, `late_cancellation_allowed`) |
 | GET | `/public/facilities/{slug}/availability?date=&duration_minutes=&court_id=` | per court: `slots[{start_at,end_at,available,reason,price_paise,labels}]` + `occupancy[{start_at,end_at,kind}]` (no PII) |
 | GET | `/public/facilities/{slug}/court-status` | per court: `state` (`available`\|`in_use`\|`maintenance`\|`closed`), `until`, `next_free_at` |
 | GET | `/public/qr/{code}` | resolves a printed QR → `{kind, facility_slug, court_id, court_slug}`; counts the scan |
@@ -62,7 +62,7 @@ Base URL: `/api/v1` · JSON only · interactive schema at `/api/docs` (OpenAPI 3
 | GET | `/me/bookings/{id}` | includes `view_token`/`qr_url` once confirmed |
 | POST | `/me/bookings/{id}/payments` | retry payment while the hold is valid |
 | POST | `/me/bookings/{id}/cancel` | `{reason?}` → policy refund. Gateway payments refund automatically; counter (cash/UPI) payments leave a *pending* refund to collect at the front desk (`refund_pending_paise`) |
-| POST | `/me/bookings/{id}/reschedule` | `{start_at, duration_minutes?, court_id?}` — equal price only, before cutoff |
+| POST | `/me/bookings/{id}/reschedule` | `{start_at, duration_minutes?, court_id?}` — equal price only, before the 24 h cutoff |
 
 ## 6. Payments
 | Method | Path | Notes |
@@ -115,7 +115,8 @@ Base URL: `/api/v1` · JSON only · interactive schema at `/api/docs` (OpenAPI 3
  "start_at":"…","end_at":"…","duration_minutes":60,
  "total_paise":60000,"paid_paise":60000,"balance_paise":0,"refund_due_paise":0,"refund_pending_paise":0,
  "hold_expires_at":null,"view_url":"https://…/booking/SIU-7K4Q9M?k=…",
- "can_cancel":true,"change_deadline":"…","can_reschedule":true}
+ "can_cancel":true,"change_deadline":"…","can_reschedule":true,
+ "refund_if_cancelled_percent":60,"refund_if_cancelled_paise":36000}
 ```
 `payment_status` ∈ `unpaid`, `pending` (online checkout open), `partially_paid`, `paid`, `refund_pending` (money promised back, not yet handed over / confirmed by the gateway), `refunded`, `partially_refunded`, `waived`. `paid_paise` is what the venue keeps once pending refunds settle; `balance_paise` is 0 on cancelled/expired/no-show bookings.
 

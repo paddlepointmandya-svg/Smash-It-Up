@@ -245,7 +245,7 @@ def test_19_customer_cancel_of_counter_cash_booking_leaves_refund_pending_for_th
     token = customer_token(client, "+919845012345", "Ravi")
     mine = client.get(f"{API}/me/bookings", headers=auth(token)).json()
     r = client.post(f"{API}/me/bookings/{mine[0]['id']}/cancel", headers=auth(token), json={})
-    assert r.status_code == 200 and r.json()["refund_pending_paise"] == PEAK
+    assert r.status_code == 200 and r.json()["refund_pending_paise"] == PEAK * 60 // 100  # 60 %: ≥ 24 h ahead
     assert (r.json()["payment_status"], r.json()["balance_paise"]) == ("refund_pending", 0)
     refund = db.scalar(select(Refund))
     payment = db.get(Payment, refund.payment_id)
@@ -458,17 +458,19 @@ def test_14_customer_cannot_borrow_another_venues_policy(client, ctx, db):
     lenient = Facility(slug="lenient", name="Lenient", timezone="Asia/Kolkata", currency="INR", country="IN")
     db.add(lenient)
     db.flush()
-    set_booking_policy(db, lenient.id, BookingPolicy(cancellation_cutoff_minutes=0), user_id=None)
+    generous = BookingPolicy(cancellation_cutoff_minutes=0, refund_percent_before_cutoff=100)
+    set_booking_policy(db, lenient.id, generous, user_id=None)
     db.commit()
     token = customer_token(client)
-    data = book(client, token, ctx["c1"], ist(2026, 12, 1, 12)).json()  # starts in 2 h; cutoff here is 4 h
+    data = book(client, token, ctx["c1"], ist(2026, 12, 1, 12)).json()  # starts in 2 h: no refund here
     simulate(client, data["payment"]["checkout"]["order_id"])
     bid = data["booking"]["id"]
-    r = client.post(f"{API}/me/bookings/{bid}/cancel", headers=auth(token), json={})
-    assert r.status_code == 409 and r.json()["error"]["code"] == "change_window_closed"
     r = client.post(f"{API}/me/bookings/{bid}/cancel", headers=auth(token) | {"X-Facility": "lenient"}, json={})
     assert r.status_code == 404 and r.json()["error"]["code"] == "booking_not_found"
     assert fresh(db, bid).status == "confirmed"
+    r = client.post(f"{API}/me/bookings/{bid}/cancel", headers=auth(token), json={})
+    assert r.status_code == 200 and r.json()["status"] == "cancelled"
+    assert db.scalar(select(func.count()).select_from(Refund)) == 0  # this venue's late-cancel rule applied
 
 
 def test_21_locked_reselects_return_fresh_rows(seeded):

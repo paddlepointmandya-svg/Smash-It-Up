@@ -81,6 +81,8 @@ class BookingOut(BaseModel):
     customer_phone_masked: str | None
     can_cancel: bool
     can_reschedule: bool
+    refund_if_cancelled_percent: int = 0
+    refund_if_cancelled_paise: int = 0
     change_deadline: datetime | None
     view_url: str | None
     created_at: datetime
@@ -248,6 +250,8 @@ class PublicPolicyOut(BaseModel):
     hold_minutes: int
     cancellation_cutoff_minutes: int
     refund_percent_before_cutoff: int
+    refund_percent_after_cutoff: int
+    late_cancellation_allowed: bool
     customer_can_reschedule: bool
 
 

@@ -3,7 +3,7 @@
 from __future__ import annotations
 
 import uuid
-from datetime import datetime, timedelta
+from datetime import datetime
 from urllib.parse import quote_plus
 from zoneinfo import ZoneInfo
 
@@ -11,6 +11,7 @@ from sqlalchemy import select
 from sqlalchemy.orm import Session
 
 from app.core import clock
+from app.core.money import percent_of
 from app.core.timeutil import zone
 from app.modules.bookings.availability import CourtDay
 from app.modules.bookings.live import PUBLIC_STATE, BoardEntry, CourtBoard
@@ -32,6 +33,7 @@ from app.modules.bookings.schemas import (
     StatusChangeOut,
     WindowOut,
 )
+from app.modules.bookings.service import cancellation_refund_percent, change_deadline, customer_can_cancel
 from app.modules.commerce.models import Payment, Refund, Sale
 from app.modules.commerce.schemas import refund_out
 from app.modules.commerce.service import balances
@@ -86,8 +88,10 @@ class BookingPresenter:
         sale = self._sales.get(b.sale_id) if b.sale_id else None
         bal = balances(sale) if sale else None
         now = clock.now()
-        deadline = b.start_at - timedelta(minutes=self.policy.cancellation_cutoff_minutes)
-        changeable = b.status == "held" or (b.status == "confirmed" and now <= deadline)
+        deadline = change_deadline(b, self.policy)
+        movable = b.status == "held" or (b.status == "confirmed" and now <= deadline)
+        can_cancel = customer_can_cancel(b, self.policy, now=now)
+        refund_percent = cancellation_refund_percent(b, self.policy, now=now) if can_cancel else 0
         return {
             "id": b.id,
             "reference": b.reference,
@@ -108,8 +112,11 @@ class BookingPresenter:
             "hold_expires_at": local(b.hold_expires_at, self.tz) if b.status == "held" else None,
             "customer_name": (customer.full_name if customer else None) or b.guest_name,
             "customer_phone_masked": mask_phone(customer.phone_e164) if customer else None,
-            "can_cancel": changeable,
-            "can_reschedule": changeable and self.policy.customer_can_reschedule,
+            "can_cancel": can_cancel,
+            "can_reschedule": movable and self.policy.customer_can_reschedule,
+            # What a cancellation right now would return (60 % ≥ 24 h before start, 0 % later, for Smash It Up).
+            "refund_if_cancelled_percent": refund_percent,
+            "refund_if_cancelled_paise": percent_of(bal.net_paid, refund_percent) if bal and can_cancel else 0,
             "change_deadline": local(deadline, self.tz) if b.status == "confirmed" else None,
             "view_url": booking_url(b) if b.status in VIEWABLE else None,
             "created_at": local(b.created_at, self.tz),
@@ -292,6 +299,8 @@ def facility_public(facility: Facility, courts: list[Court], policy: BookingPoli
                     "hold_minutes",
                     "cancellation_cutoff_minutes",
                     "refund_percent_before_cutoff",
+                    "refund_percent_after_cutoff",
+                    "late_cancellation_allowed",
                     "customer_can_reschedule",
                 }
             )

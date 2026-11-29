@@ -42,6 +42,10 @@ export interface PublicPolicy {
   hold_minutes: number;
   cancellation_cutoff_minutes: number;
   refund_percent_before_cutoff: number;
+  /** Refund for cancellations after the cutoff (Smash It Up: 0). */
+  refund_percent_after_cutoff: number;
+  /** Whether players may still cancel online after the cutoff (until the start). */
+  late_cancellation_allowed: boolean;
   customer_can_reschedule: boolean;
 }
 
@@ -138,6 +142,9 @@ export interface Booking {
   customer_phone_masked: string | null;
   can_cancel: boolean;
   can_reschedule: boolean;
+  /** What cancelling right now would refund (server-computed from the policy and the clock). */
+  refund_if_cancelled_percent: number;
+  refund_if_cancelled_paise: number;
   change_deadline: string | null;
   view_url: string | null;
   created_at: string;
@@ -336,6 +343,8 @@ export interface BookingPolicy {
   max_active_holds_per_customer: number;
   cancellation_cutoff_minutes: number;
   refund_percent_before_cutoff: number;
+  refund_percent_after_cutoff: number;
+  late_cancellation_allowed: boolean;
   customer_can_reschedule: boolean;
   checkin_opens_minutes_before: number;
   no_show_grace_minutes: number;

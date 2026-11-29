@@ -11,7 +11,7 @@ stateDiagram-v2
   held --> cancelled: customer or staff cancels
   expired --> confirmed: late payment captured AND slot still honourable
   confirmed --> checked_in: staff check-in (window opens 30 min before start)
-  confirmed --> cancelled: customer before cutoff / staff any time
+  confirmed --> cancelled: customer until start (refund 60% if ≥ 24 h ahead, else 0) / staff any time
   confirmed --> no_show: staff, after start + grace
   confirmed --> completed: sweeper after end (policy: assume attended)
   checked_in --> completed: staff check-out (only from checked_in) / sweeper at end
@@ -31,7 +31,7 @@ stateDiagram-v2
 | expired → confirmed | system | Captured payment arrives late and the same checks pass, then the exclusion constraint; otherwise auto-refund |
 | confirmed → checked_in | staff `bookings.checkin` | `start − 30 min ≤ now < end`; balance due must be 0 (any payment label, incl. `refund_pending`), else only with `bookings.override` |
 | checked_in → completed | staff `bookings.checkin` / sweeper | check-out only from `checked_in`; a confirmed booking is completed by the sweeper after its end, never by a manual check-out |
-| confirmed → cancelled | customer | `now ≤ start − cutoff` (else `change_window_closed`); refund per policy |
+| confirmed → cancelled | customer | `now < start`: ≥ 24 h before start → 60% refund, later → none (`late_cancellation_allowed`); after the start `change_window_closed` |
 | confirmed → cancelled | staff `bookings.cancel` | Refund requires `payments.refund` |
 | confirmed → no_show | staff `bookings.checkin` | `now ≥ start + grace` |
 | reschedule (held/confirmed) | customer (same price, before cutoff) / staff `bookings.update` | Court lock + exclusion constraint; price delta recorded as `booking_adjustment` |
@@ -72,7 +72,7 @@ The booking is `confirmed` immediately; the payment is recorded as captured (man
 4. Unpaid → prompt to collect payment first (override requires permission).
 
 ### F5 — Customer cancellation
-`My Bookings` → **Cancel** (visible until cutoff) → confirm → status `cancelled`. A refund is issued through the original provider per policy (mock: instant; Razorpay: `refund.processed` webhook). After the cutoff the button is replaced by "Contact reception".
+`My Bookings` → **Cancel** (visible until the session starts) → the dialog shows the exact refund the API computed for *now* (`refund_if_cancelled_paise`): 60% when the start is 24 h or more away, otherwise a "No refund — cancelling frees the court" warning → confirm → status `cancelled`. Online payments are refunded through the provider (mock: instant; Razorpay: `refund.processed` webhook); cash/UPI paid at the desk becomes a pending refund collected at reception.
 
 ### F6 — Staff cancellation / refund
 Booking drawer → **Cancel** → reason → refund mode: *None / Full / Policy / Custom amount*. Refunds need `payments.refund` (manager/owner). Gateway payments are refunded through the provider. Counter payments create a **pending** refund: the booking shows *Refund pending*, and it is listed under **Bookings → Pending refunds**.

@@ -111,16 +111,34 @@ def test_late_payment_refunded_when_slot_taken(client, ctx, db):
 
 
 def test_customer_cancellation_policy(client, ctx):
+    # Smash It Up: ≥ 24 h before start → 60 % refund; later → no refund (cancelling still frees the court).
     token = customer_token(client)
-    data = book(client, token, ctx["c1"], ist(2026, 12, 1, 18)).json()
-    simulate(client, data["payment"]["checkout"]["order_id"])
-    r = client.post(f"{API}/me/bookings/{data['booking']['id']}/cancel", headers=auth(token), json={})
-    assert r.status_code == 200 and (r.json()["status"], r.json()["payment_status"]) == ("cancelled", "refunded")
+    early = book(client, token, ctx["c1"], ist(2026, 12, 3, 18)).json()  # 56 h ahead
+    simulate(client, early["payment"]["checkout"]["order_id"])
+    mine = client.get(f"{API}/me/bookings/{early['booking']['id']}", headers=auth(token)).json()
+    assert (mine["refund_if_cancelled_percent"], mine["refund_if_cancelled_paise"]) == (60, 36_000)
+    r = client.post(f"{API}/me/bookings/{early['booking']['id']}/cancel", headers=auth(token), json={})
+    assert r.status_code == 200 and (r.json()["status"], r.json()["payment_status"]) == (
+        "cancelled",
+        "partially_refunded",
+    )
+    assert r.json()["paid_paise"] == 24_000  # 40 % kept
 
-    late = book(client, token, ctx["c2"], ist(2026, 12, 1, 13)).json()  # starts 3 h from now (< 4 h cutoff)
+    late = book(client, token, ctx["c2"], ist(2026, 12, 1, 13)).json()  # starts 3 h from now (< 24 h)
     simulate(client, late["payment"]["checkout"]["order_id"])
-    r = client.post(f"{API}/me/bookings/{late['booking']['id']}/cancel", headers=auth(token), json={})
+    mine = client.get(f"{API}/me/bookings/{late['booking']['id']}", headers=auth(token)).json()
+    assert mine["can_cancel"] and not mine["can_reschedule"]
+    assert (mine["refund_if_cancelled_percent"], mine["refund_if_cancelled_paise"]) == (0, 0)
+    r = client.post(
+        f"{API}/me/bookings/{late['booking']['id']}/reschedule",
+        headers=auth(token),
+        json={"start_at": ist(2026, 12, 1, 14).isoformat()},
+    )
     assert r.status_code == 409 and r.json()["error"]["code"] == "change_window_closed"
+    r = client.post(f"{API}/me/bookings/{late['booking']['id']}/cancel", headers=auth(token), json={})
+    assert r.status_code == 200 and (r.json()["status"], r.json()["payment_status"]) == ("cancelled", "paid")
+    free = book(client, customer_token(client, "+919000000055", "Next"), ctx["c2"], ist(2026, 12, 1, 13))
+    assert free.status_code == 201  # the court was freed for someone else
 
 
 def test_reception_cannot_refund_but_manager_can(client, ctx, db):

@@ -26,6 +26,10 @@ class BookingPolicy(BaseModel):
     max_active_holds_per_customer: int = Field(2, ge=1, le=10)
     cancellation_cutoff_minutes: int = Field(240, ge=0, le=7 * 24 * 60)
     refund_percent_before_cutoff: int = Field(100, ge=0, le=100)
+    # After the cutoff customers may still cancel online (until the start) for this refund — often 0. Cancelling
+    # beats a no-show for the venue: the court is freed and can be sold again.
+    refund_percent_after_cutoff: int = Field(0, ge=0, le=100)
+    late_cancellation_allowed: bool = True
     customer_can_reschedule: bool = True
     checkin_opens_minutes_before: int = Field(30, ge=0, le=240)
     no_show_grace_minutes: int = Field(15, ge=0, le=120)
@@ -46,6 +50,8 @@ class BookingPolicy(BaseModel):
         bad = [d for d in self.allowed_durations if d % self.slot_granularity_minutes]
         if bad:
             raise ValueError(f"durations {bad} are not multiples of the {self.slot_granularity_minutes}-minute grid")
+        if self.refund_percent_after_cutoff > self.refund_percent_before_cutoff:
+            raise ValueError("refund_percent_after_cutoff cannot exceed refund_percent_before_cutoff")
         return self
 
 
