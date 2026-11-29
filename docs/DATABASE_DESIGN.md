@@ -58,7 +58,7 @@ erDiagram
 
 **customers** — `id`, `phone_e164` (unique, required), `full_name`, `email`, `notes`, `is_blocked`, `marketing_opt_in`, `whatsapp_opt_in`, `source`, `last_seen_at`, timestamps. Customers are principals of their own kind (not `users`) — ADR-008.
 
-**auth_sessions** — `id`, `principal_type` (`user`|`customer`), `user_id`, `customer_id` (exactly one set — CHECK), `refresh_token_hash` (unique, SHA-256), `previous_token_hash` (reuse detection), `expires_at`, `absolute_expires_at`, `last_used_at`, `revoked_at`, `revoke_reason`, `ip`, `user_agent`, `created_at`.
+**auth_sessions** — `id`, `principal_type` (`user`|`customer`), `user_id`, `customer_id` (exactly one set — CHECK), `refresh_token_hash` (unique, SHA-256 of the current token), `previous_token_hash`, `refresh_generation` (int ≥ 0; the token is `<session hex>.<generation>.<HMAC>` so any superseded generation is recognisable and revokes the session — ADR-021), `expires_at`, `absolute_expires_at`, `last_used_at`, `revoked_at`, `revoke_reason`, `ip`, `user_agent`, `created_at`.
 
 **otp_challenges** — `id`, `phone_e164`, `purpose`, `code_hash` (HMAC-SHA256, never the code), `attempts`, `max_attempts`, `expires_at`, `consumed_at`, `ip`, `created_at`. Indexes on `(phone_e164, created_at)` and `(ip, created_at)` serve rate limits.
 
@@ -110,7 +110,9 @@ Indexes: `(court_id, start_at)`, `(facility_id, start_at)`, `(customer_id, start
 
 ### 3.4 Commerce (Phase 3 core; extended in Phase 4)
 
-**sales** — `id`, `facility_id`, `number` (unique, `S-000123` from `sales_number_seq`), `customer_id`, `channel`, `status` (`open`|`paid`|`partially_paid`|`refunded`|`partially_refunded`|`void`), `subtotal_paise`, `discount_paise`, `tax_paise` (GST portion, informational when prices are inclusive), `total_paise`, `paid_paise`, `refunded_paise`, `notes`, `created_by_user_id`, `voided_at`, timestamps.
+**sales** — `id`, `facility_id`, `number` (unique, `S-000123` from `sales_number_seq`), `customer_id`, `channel`, `status` (`open`|`paid`|`partially_paid`|`refund_pending`|`refunded`|`partially_refunded`|`void`), `subtotal_paise`, `discount_paise`, `tax_paise` (GST portion, informational when prices are inclusive), `total_paise`, `paid_paise` (captured), `refunded_paise` (returned), `refund_pending_paise` (promised back, not yet returned), `notes`, `created_by_user_id`, `voided_at`, timestamps.
+
+CHECK `ck_sales_money`: all ≥ 0 and `refunded_paise + refund_pending_paise ≤ paid_paise`. Status precedence (recomputed on every money change): `void` → `refund_pending` → `paid` (kept money ≥ total) → `refunded` → `partially_refunded` → `partially_paid` → `open`. `bookings.payment_status` mirrors it (`refund_pending` included). Check-in never reads these labels; it requires balance 0.
 
 **sale_items** — `id`, `sale_id`, `kind` (`court_booking`|`booking_adjustment`|`product`|`rental`|`membership`|`fee`|`discount`), `booking_id`, `description`, `quantity`, `unit_price_paise` (negative only for adjustment/discount), `line_total_paise`, `tax_rate_bps`, `tax_paise`, `created_at`.
 
@@ -118,7 +120,7 @@ Indexes: `(court_id, start_at)`, `(facility_id, start_at)`, `(customer_id, start
 
 **payment_events** (provider webhooks, append-only) — `id`, `provider`, `event_id`, `event_type`, `payload jsonb`, `received_at`, `processed_at`, `processing_error`. `UNIQUE (provider, event_id)` gives idempotent processing.
 
-**refunds** — `id`, `payment_id`, `sale_id`, `amount_paise` (> 0), `status` (`pending`|`processed`|`failed`), `reason`, `provider_refund_id` (unique), `created_by_type`, `created_by_id`, `created_at`, `processed_at`. Σ refunds ≤ payment amount, enforced under a payment row lock.
+**refunds** — `id`, `payment_id`, `sale_id`, `amount_paise` (> 0), `status` (`pending`|`processed`|`failed`), `reason`, `provider_refund_id` (unique), `method` (`provider` for gateway refunds; `cash`|`upi`|`card`|`bank_transfer`|`other` for settled counter refunds), `reference`, `processed_by_user_id`, `created_by_type`, `created_by_id`, `created_at`, `processed_at` (required when processed — CHECK). Σ refunds ≤ payment amount, enforced under a payment row lock. Counter (manual) refunds start `pending` and become `processed` only when reception settles them (ADR-020); gateway refunds follow the provider (`refund.processed` webhook).
 
 ### 3.5 QR (Phase 3)
 **qr_codes** — `id`, `facility_id`, `court_id` (required iff `kind='court'`), `kind` (`facility`|`court`), `code` (unique random slug used in `/q/{code}`), `label`, `is_active`, `scan_count`, `last_scanned_at`, `rotated_from_id`, `created_at`, `deactivated_at`. One active code per `(facility, kind, court)`.
@@ -148,9 +150,13 @@ Booking QR codes are **not stored**: they encode `/booking/{reference}?k={HMAC(b
 
 1. Exclusion constraint (`ex_bookings_court_no_overlap`) is the last line of defence; violation → `409 slot_unavailable`.
 2. `FOR NO KEY UPDATE` lock on the court row serialises occupancy changes per court (bookings, reschedules, blocks, late re-confirmations).
-3. Booking and payment state transitions lock the target row (`FOR UPDATE`) and validate the transition table.
-4. Webhook processing: insert event `ON CONFLICT DO NOTHING`; if it already exists and was processed, return 200 without side effects.
-5. READ COMMITTED isolation is sufficient given (2) and (3); every statement after the lock sees committed state.
+3. **Global lock order (ADR-019): court row(s) → booking row(s) → sale → payment(s) → refund.** Every path follows it — counter payments, webhooks (`lock_sale_bookings`), refunds, settlement, reschedules (both courts, sorted). Rows re-read under a lock use `populate_existing` so an identity-map copy never hides a concurrent change. A booking moved between the unlocked read and the lock fails with `409 concurrent_update` instead of locking court-after-booking (webhooks retry it).
+4. Booking and payment state transitions lock the target row (`FOR UPDATE`) and validate the transition table. A lapsed hold is confirmed after payment only via `reoccupy_after_payment`: court active, start in the future, no active block, other dead holds expired first, then the exclusion constraint decides.
+5. The customer row is locked (`FOR NO KEY UPDATE`) before counting active holds, so the per-customer hold limit holds under concurrency across courts.
+6. Owner removal/deactivation takes `pg_advisory_xact_lock` so two owners cannot demote each other at once.
+7. The sweeper selects with `FOR UPDATE SKIP LOCKED`: it never queues behind (or deadlocks with) a live request working on the same rows.
+8. Webhook processing: insert event `ON CONFLICT DO NOTHING`; if it already exists and was processed, return 200 without side effects.
+9. READ COMMITTED isolation is sufficient given (2)–(6); every statement after the lock sees committed state.
 
 ## 6. Migrations
-Alembic, one revision per milestone — `0001` (Phase 1 foundation), `0002` (Phases 2–3: booking engine, commerce, QR) — autogenerated from models and **hand-reviewed** (extensions, exclusion constraints, triggers and sequences are verified by tests that run `alembic upgrade head` on an empty database). Production migrations run before the new API version starts; destructive changes require explicit approval and a backup.
+Alembic, one revision per milestone — `0001` (Phase 1 foundation), `0002` (Phases 2–3: booking engine, commerce, QR), `0003` (pending refunds + settlement, `refund_pending` statuses), `0004` (refresh-token generations) — autogenerated from models and **hand-reviewed** (extensions, exclusion constraints, triggers and sequences are verified by tests that run `alembic upgrade head` on an empty database). Production migrations run before the new API version starts; destructive changes require explicit approval and a backup.

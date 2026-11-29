@@ -169,10 +169,13 @@ def list_staff(db: DbSession, _: Perm("staff.manage")) -> list[StaffOut]:
 
 
 @staff_router.post("/staff", response_model=StaffOut, status_code=201)
-def create_staff(body: StaffCreateIn, db: DbSession, principal: Perm("staff.manage")) -> StaffOut:
+def create_staff(
+    body: StaffCreateIn, db: DbSession, facility: CurrentFacility, principal: Perm("staff.manage")
+) -> StaffOut:
     user = service.create_staff(
         db,
         actor=principal,
+        facility_id=facility.id,
         email=body.email,
         full_name=body.full_name,
         password=body.password,
@@ -184,10 +187,17 @@ def create_staff(body: StaffCreateIn, db: DbSession, principal: Perm("staff.mana
 
 
 @staff_router.patch("/staff/{user_id}", response_model=StaffOut)
-def update_staff(user_id: uuid.UUID, body: StaffUpdateIn, db: DbSession, principal: Perm("staff.manage")) -> StaffOut:
+def update_staff(
+    user_id: uuid.UUID,
+    body: StaffUpdateIn,
+    db: DbSession,
+    facility: CurrentFacility,
+    principal: Perm("staff.manage"),
+) -> StaffOut:
     user = service.update_staff(
         db,
         actor=principal,
+        facility_id=facility.id,
         user_id=user_id,
         full_name=body.full_name,
         phone=body.phone,

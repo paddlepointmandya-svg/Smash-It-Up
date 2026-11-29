@@ -8,6 +8,8 @@ from typing import Any, Literal
 
 from pydantic import AwareDatetime, BaseModel, Field
 
+from app.modules.commerce.schemas import RefundOut
+
 
 class CourtRef(BaseModel):
     id: uuid.UUID
@@ -73,6 +75,7 @@ class BookingOut(BaseModel):
     paid_paise: int
     balance_paise: int
     refund_due_paise: int
+    refund_pending_paise: int = 0  # recorded refunds not yet handed back at the counter
     hold_expires_at: datetime | None
     customer_name: str | None
     customer_phone_masked: str | None
@@ -99,14 +102,6 @@ class PaymentOut(BaseModel):
     amount_paise: int
     reference: str | None
     captured_at: datetime | None
-    created_at: datetime
-
-
-class RefundOut(BaseModel):
-    id: uuid.UUID
-    amount_paise: int
-    status: str
-    reason: str | None
     created_at: datetime
 
 
@@ -159,6 +154,10 @@ class RescheduleIn(BaseModel):
     duration_minutes: int | None = Field(default=None, gt=0, le=480)
     court_id: uuid.UUID | None = None
     override: bool = False
+
+
+class StaffRescheduleIn(RescheduleIn):
+    price_override_paise: int | None = Field(default=None, ge=0)  # new agreed total; needs bookings.override
 
 
 class CancelIn(BaseModel):

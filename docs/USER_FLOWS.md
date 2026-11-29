@@ -9,12 +9,12 @@ stateDiagram-v2
   held --> confirmed: payment captured (verified event) / staff confirms
   held --> expired: hold timeout (lazy + sweeper)
   held --> cancelled: customer or staff cancels
-  expired --> confirmed: late payment captured AND slot still free
+  expired --> confirmed: late payment captured AND slot still honourable
   confirmed --> checked_in: staff check-in (window opens 30 min before start)
   confirmed --> cancelled: customer before cutoff / staff any time
   confirmed --> no_show: staff, after start + grace
   confirmed --> completed: sweeper after end (policy: assume attended)
-  checked_in --> completed: staff check-out / sweeper at end
+  checked_in --> completed: staff check-out (only from checked_in) / sweeper at end
   completed --> [*]
   cancelled --> [*]
   no_show --> [*]
@@ -26,10 +26,11 @@ stateDiagram-v2
 |---|---|---|
 | → held | customer | OTP-verified; court active and online-enabled; aligned to grid; allowed duration; inside operating hours; no block; not in the past; within advance window; customer has fewer than `max_active_holds` holds; customer not blocked |
 | → confirmed (direct) | staff `bookings.create` | Same as above, except staff may book the **current** slot; price override needs `bookings.override` |
-| held → confirmed | system (payment) / staff | Sale fully paid, or staff accepts pay-later |
+| held → confirmed | system (payment) / staff | Sale fully paid, or staff accepts pay-later. If the hold already lapsed, the slot is re-validated first (court active, start in the future, no block, other dead holds cleared); otherwise the payment is refunded (online) or refused with `hold_expired` (counter — nothing recorded) |
 | held → expired | system | `now ≥ hold_expires_at` |
-| expired → confirmed | system | Captured payment arrives late; re-insert passes the exclusion constraint; otherwise auto-refund |
-| confirmed → checked_in | staff `bookings.checkin` | `start − 30 min ≤ now < end`; unpaid allowed only with `bookings.override` |
+| expired → confirmed | system | Captured payment arrives late and the same checks pass, then the exclusion constraint; otherwise auto-refund |
+| confirmed → checked_in | staff `bookings.checkin` | `start − 30 min ≤ now < end`; balance due must be 0 (any payment label, incl. `refund_pending`), else only with `bookings.override` |
+| checked_in → completed | staff `bookings.checkin` / sweeper | check-out only from `checked_in`; a confirmed booking is completed by the sweeper after its end, never by a manual check-out |
 | confirmed → cancelled | customer | `now ≤ start − cutoff` (else `change_window_closed`); refund per policy |
 | confirmed → cancelled | staff `bookings.cancel` | Refund requires `payments.refund` |
 | confirmed → no_show | staff `bookings.checkin` | `now ≥ start + grace` |
@@ -40,7 +41,7 @@ Every transition writes `booking_status_history` and `audit_logs` in the same tr
 ## 2. Payment status (mirrors the sale)
 
 `unpaid` → `pending` (online order created) → `paid` | back to `unpaid` on failure.
-Refunds move `paid` → `partially_refunded` → `refunded`. Partial counter payments give `partially_paid`. `waived` = staff-approved complimentary.
+Refunds move `paid` → `refund_pending` (counter refunds until the desk hands the money back; gateway refunds until the provider confirms) → `refunded` / `partially_refunded`. Partial counter payments give `partially_paid`. `waived` = staff-approved complimentary. Cancelled, expired and no-show bookings show `balance_paise = 0`.
 
 ## 3. Flows
 
@@ -74,10 +75,13 @@ The booking is `confirmed` immediately; the payment is recorded as captured (man
 `My Bookings` → **Cancel** (visible until cutoff) → confirm → status `cancelled`. A refund is issued through the original provider per policy (mock: instant; Razorpay: `refund.processed` webhook). After the cutoff the button is replaced by "Contact reception".
 
 ### F6 — Staff cancellation / refund
-Booking drawer → **Cancel** → reason → refund mode: *None / Full / Policy / Custom amount*. Refunds need `payments.refund` (manager/owner). Counter payments are refunded as cash or UPI (recorded by staff).
+Booking drawer → **Cancel** → reason → refund mode: *None / Full / Policy / Custom amount*. Refunds need `payments.refund` (manager/owner). Gateway payments are refunded through the provider. Counter payments create a **pending** refund: the booking shows *Refund pending*, and it is listed under **Bookings → Pending refunds**.
+
+### F6a — Handing back a counter refund
+Reception (`payments.collect`) → **Pending refunds** (or the booking drawer) → **Mark refunded** → method (cash / UPI / card / bank transfer / other) + optional reference → the refund becomes `processed`, the booking `refunded`, audited as `refund.settled`. A customer who cancels a cash-paid booking online sees "collect your refund at the front desk".
 
 ### F7 — Reschedule
-Staff: drag-free form — new court/time/duration → the engine validates → the sale gets a ±adjustment line → payment status recalculated (balance due or refund due).
+Staff: drag-free form — new court/time/duration → the engine validates → the agreed discount is kept (a new agreed price needs `bookings.override`) → the sale gets a ±adjustment line → payment status recalculated (balance due or refund due). Expired holds cannot be moved (`hold_expired`).
 Customer: allowed before cutoff to a slot with the **same price**; otherwise they are directed to reception.
 
 ### F8 — Maintenance block
@@ -85,8 +89,10 @@ Manager → **Courts** → **Block time** (court, start, end, reason). If confir
 
 ### F9 — Late payment edge case
 The hold expired at 18:10 and the payment was captured at 18:11:
-- slot still free → booking re-confirmed (`expired → confirmed`);
-- slot taken by someone else → booking stays `expired`, a full refund is created automatically, and an audit entry and customer message are recorded.
+- slot still free (other people's dead holds don't count) → booking re-confirmed;
+- slot taken, court blocked for maintenance, court deactivated, or the start time already passed → booking stays/becomes `expired`, a full refund is created automatically, and an audit entry is recorded;
+- money arriving for a booking that was meanwhile **cancelled** refunds only that payment — an earlier "no refund" decision stands;
+- a duplicate capture (abandoned first checkout) is refunded; the booking stays `paid` and can be checked in.
 
 ### F10 — Staff login & roles
-Email + password → access token (15 min) + refresh cookie (12 h staff). Five failed attempts lock the account for 15 minutes. The menu shows only modules the role can use; the backend enforces the same permissions.
+Email + password → access token (15 min) + refresh cookie (12 h staff). Five failed attempts lock the account for 15 minutes; while locked, sign-in answers exactly like a wrong password. A password change signs the person out everywhere. The menu shows only modules the role can use; the backend enforces the same permissions.

@@ -24,13 +24,14 @@ from sqlalchemy.orm import Mapped, mapped_column
 from app.core import clock
 from app.models.base import Base, Timestamps, UUIDPk, check_in
 
-SALE_STATUSES = ("open", "paid", "partially_paid", "refunded", "partially_refunded", "void")
+SALE_STATUSES = ("open", "paid", "partially_paid", "refund_pending", "refunded", "partially_refunded", "void")
 SALE_CHANNELS = ("online", "qr", "reception", "phone", "admin", "agent", "pos")
 SALE_ITEM_KINDS = ("court_booking", "booking_adjustment", "product", "rental", "membership", "fee", "discount")
 PAYMENT_PROVIDERS = ("mock", "razorpay", "manual")
 PAYMENT_METHODS = ("online", "cash", "upi", "card", "bank_transfer", "other")
 PAYMENT_STATUSES = ("created", "pending", "captured", "failed", "cancelled")
 REFUND_STATUSES = ("pending", "processed", "failed")
+REFUND_METHODS = ("cash", "upi", "card", "bank_transfer", "other", "provider")
 
 
 class Sale(UUIDPk, Timestamps, Base):
@@ -38,7 +39,11 @@ class Sale(UUIDPk, Timestamps, Base):
     __table_args__ = (
         CheckConstraint(check_in("status", SALE_STATUSES), name="status"),
         CheckConstraint(check_in("channel", SALE_CHANNELS), name="channel"),
-        CheckConstraint("paid_paise >= 0 AND refunded_paise >= 0 AND refunded_paise <= paid_paise", name="money"),
+        CheckConstraint(
+            "paid_paise >= 0 AND refunded_paise >= 0 AND refund_pending_paise >= 0"
+            " AND refunded_paise + refund_pending_paise <= paid_paise",
+            name="money",
+        ),
         Index("ix_sales_facility_created", "facility_id", "created_at"),
     )
 
@@ -53,6 +58,8 @@ class Sale(UUIDPk, Timestamps, Base):
     total_paise: Mapped[int] = mapped_column(BigInteger, default=0, server_default=text("0"))
     paid_paise: Mapped[int] = mapped_column(BigInteger, default=0, server_default=text("0"))
     refunded_paise: Mapped[int] = mapped_column(BigInteger, default=0, server_default=text("0"))
+    # Refunds recorded but not yet handed back (counter refunds await settlement at reception).
+    refund_pending_paise: Mapped[int] = mapped_column(BigInteger, default=0, server_default=text("0"))
     notes: Mapped[str | None] = mapped_column(Text)
     created_by_user_id: Mapped[uuid.UUID | None] = mapped_column(ForeignKey("users.id", ondelete="SET NULL"))
     voided_at: Mapped[datetime | None]
@@ -131,6 +138,8 @@ class Refund(UUIDPk, Base):
     __table_args__ = (
         CheckConstraint(check_in("status", REFUND_STATUSES), name="status"),
         CheckConstraint("amount_paise > 0", name="positive_amount"),
+        CheckConstraint(f"method IS NULL OR {check_in('method', REFUND_METHODS)}", name="method"),
+        CheckConstraint("status <> 'processed' OR processed_at IS NOT NULL", name="processed_has_time"),
     )
 
     payment_id: Mapped[uuid.UUID] = mapped_column(ForeignKey("payments.id", ondelete="RESTRICT"), index=True)
@@ -143,3 +152,7 @@ class Refund(UUIDPk, Base):
     created_by_id: Mapped[uuid.UUID | None]
     created_at: Mapped[datetime] = mapped_column(default=clock.now, server_default=func.now())
     processed_at: Mapped[datetime | None]
+    # How the money went back: "provider" for gateway refunds, the counter method for settled manual refunds.
+    method: Mapped[str | None] = mapped_column(String(16))
+    reference: Mapped[str | None] = mapped_column(String(100))
+    processed_by_user_id: Mapped[uuid.UUID | None] = mapped_column(ForeignKey("users.id", ondelete="SET NULL"))

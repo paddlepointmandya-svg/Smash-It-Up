@@ -23,5 +23,6 @@ EXPOSE 8000
 HEALTHCHECK --interval=30s --timeout=5s --start-period=30s --retries=3 \
   CMD python -c "import sys,urllib.request; sys.exit(urllib.request.urlopen('http://127.0.0.1:8000/api/v1/health', timeout=3).status != 200)"
 ENTRYPOINT ["/app/docker-entrypoint.sh"]
-# Only the internal nginx reaches this port; FORWARDED_ALLOW_IPS should be its network in production.
-CMD ["sh", "-c", "exec uvicorn app.main:app --host 0.0.0.0 --port 8000 --workers ${WEB_CONCURRENCY:-2} --proxy-headers --forwarded-allow-ips \"${FORWARDED_ALLOW_IPS:-*}\""]
+# X-Forwarded-For is trusted only from FORWARDED_ALLOW_IPS (default: nobody but localhost). Compose sets it to the
+# private network the bundled nginx uses; OTP rate limits key on the client IP, so never use "*" in deployments.
+CMD ["sh", "-c", "exec uvicorn app.main:app --host 0.0.0.0 --port 8000 --workers ${WEB_CONCURRENCY:-2} --proxy-headers --forwarded-allow-ips \"${FORWARDED_ALLOW_IPS:-127.0.0.1}\""]

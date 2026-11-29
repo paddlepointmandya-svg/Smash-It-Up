@@ -33,7 +33,7 @@ def create_app() -> FastAPI:
     configure_logging(settings.log_level, settings.log_json)
 
     middleware = [
-        Middleware(RequestContextMiddleware, hsts=settings.is_production),
+        Middleware(RequestContextMiddleware, hsts=settings.is_deployed),
         Middleware(
             CORSMiddleware,
             allow_origins=settings.cors_origins,

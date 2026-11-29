@@ -28,12 +28,12 @@ from app.modules.bookings.schemas import (
     OccupancyOut,
     PaymentOut,
     PublicPolicyOut,
-    RefundOut,
     SlotOut,
     StatusChangeOut,
     WindowOut,
 )
 from app.modules.commerce.models import Payment, Refund, Sale
+from app.modules.commerce.schemas import refund_out
 from app.modules.commerce.service import balances
 from app.modules.customers.models import Customer
 from app.modules.customers.service import mask_phone
@@ -42,6 +42,7 @@ from app.modules.facilities.policy import BookingPolicy
 from app.modules.qr.service import booking_url
 
 VIEWABLE = ("confirmed", "checked_in", "completed")
+DEAD = ("cancelled", "expired", "no_show")  # nothing is collectable on these
 
 
 def local(dt: datetime | None, tz: ZoneInfo) -> datetime | None:
@@ -55,8 +56,12 @@ def court_ref(court: Court) -> CourtRef:
 class BookingPresenter:
     """Caches courts/customers/sales per request to avoid N+1 queries on lists."""
 
-    def __init__(self, db: Session, facility: Facility, policy: BookingPolicy) -> None:
+    def __init__(
+        self, db: Session, facility: Facility, policy: BookingPolicy, *, show_customer_contact: bool = False
+    ) -> None:
+        """``show_customer_contact``: full phone numbers only for viewers holding ``customers.view``."""
         self.db, self.facility, self.policy = db, facility, policy
+        self.show_customer_contact = show_customer_contact
         self.tz = zone(facility.timezone)
         self._courts: dict[uuid.UUID, Court] = {}
         self._customers: dict[uuid.UUID, Customer] = {}
@@ -97,8 +102,9 @@ class BookingPresenter:
             "discount_paise": b.discount_paise,
             "total_paise": b.total_paise,
             "paid_paise": bal.net_paid if bal else 0,
-            "balance_paise": bal.balance_due if bal else b.total_paise,
+            "balance_paise": 0 if b.status in DEAD else (bal.balance_due if bal else b.total_paise),
             "refund_due_paise": bal.refund_due if bal else 0,
+            "refund_pending_paise": bal.pending_refund if bal else 0,
             "hold_expires_at": local(b.hold_expires_at, self.tz) if b.status == "held" else None,
             "customer_name": (customer.full_name if customer else None) or b.guest_name,
             "customer_phone_masked": mask_phone(customer.phone_e164) if customer else None,
@@ -118,7 +124,7 @@ class BookingPresenter:
         sale = self._sales.get(b.sale_id) if b.sale_id else None
         data.update(
             customer_id=b.customer_id,
-            customer_phone=customer.phone_e164 if customer else None,
+            customer_phone=customer.phone_e164 if customer and self.show_customer_contact else None,
             guest_name=b.guest_name,
             notes=b.notes,
             customer_note=b.customer_note,
@@ -162,16 +168,13 @@ class BookingPresenter:
                     )
                 ]
                 data["refunds"] = [
-                    RefundOut(
-                        id=r.id,
-                        amount_paise=r.amount_paise,
-                        status=r.status,
-                        reason=r.reason,
-                        created_at=local(r.created_at, self.tz),
-                    )
-                    for r in self.db.scalars(
-                        select(Refund).where(Refund.sale_id == b.sale_id).order_by(Refund.created_at)
-                    )
+                    refund_out(r, p, self.tz)
+                    for r, p in self.db.execute(
+                        select(Refund, Payment)
+                        .join(Payment, Payment.id == Refund.payment_id)
+                        .where(Refund.sale_id == b.sale_id)
+                        .order_by(Refund.created_at)
+                    ).all()
                 ]
         return AdminBookingOut(**data)
 

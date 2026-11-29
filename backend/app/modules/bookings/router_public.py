@@ -233,7 +233,7 @@ def create_my_booking(
 def my_booking(
     booking_id: uuid.UUID, db: DbSession, facility: CurrentFacility, principal: CustomerPrincipal
 ) -> BookingOut:
-    booking = workflows.owned_booking(db, principal, booking_id)
+    booking = workflows.owned_booking(db, principal, booking_id, facility=facility)
     return BookingPresenter(db, facility, get_booking_policy(db, facility.id)).customer(booking)
 
 

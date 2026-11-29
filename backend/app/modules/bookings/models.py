@@ -32,7 +32,16 @@ from app.models.base import ACTOR_TYPES, BLOCKING_BOOKING_STATUSES, Base, Timest
 
 BOOKING_STATUSES = ("held", "confirmed", "checked_in", "completed", "cancelled", "expired", "no_show")
 BOOKING_SOURCES = ("online", "qr", "reception", "phone", "admin", "agent")
-PAYMENT_STATUSES = ("unpaid", "pending", "paid", "partially_paid", "refunded", "partially_refunded", "waived")
+PAYMENT_STATUSES = (
+    "unpaid",
+    "pending",
+    "paid",
+    "partially_paid",
+    "refund_pending",
+    "refunded",
+    "partially_refunded",
+    "waived",
+)
 
 
 class Booking(UUIDPk, Timestamps, Base):

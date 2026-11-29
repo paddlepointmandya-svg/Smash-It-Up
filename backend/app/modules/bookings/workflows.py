@@ -1,9 +1,14 @@
-"""Use cases that combine the booking engine with money (sales, payments, refunds). Routers commit."""
+"""Use cases that combine the booking engine with money (sales, payments, refunds). Routers commit.
+
+Lock order (deadlock-free, ADR-019): court row(s) → booking row(s) → sale → payment(s).
+Every function here acquires locks in that order; webhook processing does the same via ``lock_sale_bookings``.
+"""
 
 from __future__ import annotations
 
 import re
 import uuid
+from collections.abc import Iterable
 from dataclasses import dataclass
 from datetime import datetime, timedelta
 from typing import Literal
@@ -15,7 +20,7 @@ from app.core import clock
 from app.core.errors import Conflict, Forbidden, NotFound, Unauthorized
 from app.core.money import percent_of
 from app.core.timeutil import zone
-from app.modules.audit.service import PROVIDER_ACTOR, SYSTEM_ACTOR
+from app.modules.audit.service import PROVIDER_ACTOR, SYSTEM_ACTOR, Actor
 from app.modules.audit.service import record as audit
 from app.modules.bookings import service as engine
 from app.modules.bookings.models import Booking
@@ -47,7 +52,50 @@ def _require(principal: Principal, permission: str) -> None:
         raise Forbidden(details={"missing_permissions": [permission]})
 
 
-def _sale_for(db: Session, booking: Booking, facility: Facility, principal_actor, channel: str) -> Sale:
+# --- locking helpers ------------------------------------------------------------------------------------
+def lock_booking(
+    db: Session,
+    booking_id: uuid.UUID,
+    *,
+    facility_id: uuid.UUID | None = None,
+    with_court: bool = False,
+    extra_court_ids: Iterable[uuid.UUID] = (),
+) -> Booking:
+    """Lock (optionally) the booking's court(s) first, then the booking itself, re-reading it fresh."""
+    stmt = select(Booking.court_id, Booking.facility_id).where(Booking.id == booking_id)
+    if facility_id is not None:
+        stmt = stmt.where(Booking.facility_id == facility_id)
+    row = db.execute(stmt).one_or_none()
+    if row is None:
+        raise NotFound("Booking not found.", code="booking_not_found")
+    extra = tuple(extra_court_ids)
+    if with_court or extra:
+        for court_id in sorted({row.court_id, *extra}, key=str):
+            facilities.lock_court(db, row.facility_id, court_id)
+    booking = db.scalar(
+        select(Booking).where(Booking.id == booking_id).with_for_update().execution_options(populate_existing=True)
+    )
+    assert booking is not None
+    if (with_court or extra) and booking.court_id != row.court_id:
+        # Moved by a concurrent reschedule. Locking its new court now would take court-after-booking
+        # (deadlock-prone), so fail cleanly and let the client retry.
+        raise Conflict("This booking was just changed by someone else. Please try again.", code="concurrent_update")
+    return booking
+
+
+def lock_sale_bookings(db: Session, sale_id: uuid.UUID) -> list[Booking]:
+    """Courts → bookings for a sale (fresh rows). Webhook processing calls this before locking sale/payment."""
+    rows = db.execute(select(Booking.court_id, Booking.facility_id).where(Booking.sale_id == sale_id)).all()
+    locked = {(r.court_id, r.facility_id) for r in rows}
+    for court_id, facility_id in sorted(locked, key=lambda r: str(r[0])):
+        facilities.lock_court(db, facility_id, court_id)
+    bookings = commerce.lock_sale_bookings_rows(db, sale_id)
+    if any((b.court_id, b.facility_id) not in locked for b in bookings):
+        raise Conflict("A booking on this sale was just changed. Please try again.", code="concurrent_update")
+    return bookings
+
+
+def _sale_for(db: Session, booking: Booking, facility: Facility, actor: Actor, channel: str) -> Sale:
     if booking.sale_id is not None:
         return commerce.lock_sale(db, booking.sale_id)
     court = facilities.get_court(db, facility.id, booking.court_id)
@@ -55,7 +103,7 @@ def _sale_for(db: Session, booking: Booking, facility: Facility, principal_actor
         db,
         booking,
         channel=channel,
-        actor=principal_actor,
+        actor=actor,
         policy=get_booking_policy(db, facility.id),
         court_name=court.name,
         tz=zone(facility.timezone),
@@ -76,8 +124,19 @@ def _notify_confirmed(db: Session, booking: Booking) -> None:
 
 
 # --- customer -------------------------------------------------------------------------------------------
-def owned_booking(db: Session, principal: Principal, booking_id: uuid.UUID, *, lock: bool = False) -> Booking:
-    booking = engine.get_booking(db, booking_id, lock=lock)
+def owned_booking(
+    db: Session,
+    principal: Principal,
+    booking_id: uuid.UUID,
+    *,
+    facility: Facility,
+    lock: bool = False,
+) -> Booking:
+    """A customer's own booking in the request's facility (policies always come from the booking's venue)."""
+    if lock:
+        booking = lock_booking(db, booking_id, facility_id=facility.id)
+    else:
+        booking = engine.get_booking(db, booking_id, facility_id=facility.id)
     if booking.customer_id != principal.id:  # don't reveal other customers' bookings exist
         raise NotFound("Booking not found.", code="booking_not_found")
     return booking
@@ -128,7 +187,7 @@ def customer_booking(
 def retry_customer_payment(
     db: Session, facility: Facility, principal: Principal, booking_id: uuid.UUID
 ) -> CheckoutStart:
-    booking = owned_booking(db, principal, booking_id, lock=True)
+    booking = owned_booking(db, principal, booking_id, facility=facility, lock=True)
     if booking.status != "held" or (booking.hold_expires_at and booking.hold_expires_at <= clock.now()):
         raise Conflict("This hold has expired. Please book again.", code="hold_expired")
     sale = _sale_for(db, booking, facility, principal.actor, booking.source)
@@ -139,8 +198,8 @@ def retry_customer_payment(
 def cancel_by_customer(
     db: Session, facility: Facility, principal: Principal, booking_id: uuid.UUID, reason: str | None
 ) -> Booking:
-    booking = owned_booking(db, principal, booking_id, lock=True)
-    policy = get_booking_policy(db, facility.id)
+    booking = owned_booking(db, principal, booking_id, facility=facility, lock=True)
+    policy = get_booking_policy(db, booking.facility_id)
     engine.assert_customer_can_change(booking, policy, now=clock.now())
     engine.cancel(db, booking, principal.actor, reason=reason or "customer_cancelled")
     if booking.sale_id is not None:
@@ -232,8 +291,9 @@ def collect_payment(
     reference: str | None,
     idempotency_key: str | None = None,
 ) -> Booking:
-    booking = engine.get_booking(db, booking_id, facility_id=facility.id, lock=True)
-    if booking.status in ("cancelled", "expired"):
+    # Court first: a held booking may need to (re)occupy its slot once paid.
+    booking = lock_booking(db, booking_id, facility_id=facility.id, with_court=True)
+    if booking.status in ("cancelled", "expired", "no_show"):
         raise Conflict(f"Cannot take payment for a {booking.status} booking.", code="invalid_state_transition")
     sale = _sale_for(db, booking, facility, principal.actor, booking.source)
     commerce.record_counter_payment(
@@ -248,7 +308,12 @@ def collect_payment(
     if booking.status == "held" and commerce.balances(sale).balance_due == 0:
         commerce.cancel_open_payments(db, sale)
         commerce.recompute_sale(db, sale)
-        engine.transition(db, booking, "confirmed", principal.actor, reason="paid_at_counter")
+        if not engine.reoccupy_after_payment(db, booking, principal.actor, reason="paid_at_counter"):
+            # Raising rolls the whole request back: no money is recorded for a slot that can't be honoured.
+            raise Conflict(
+                "This hold has lapsed and the slot is no longer available. Create a new booking.",
+                code="hold_expired",
+            )
     return booking
 
 
@@ -262,7 +327,7 @@ def cancel_by_staff(
     refund_mode: RefundMode,
     refund_amount_paise: int | None = None,
 ) -> Booking:
-    booking = engine.get_booking(db, booking_id, facility_id=facility.id, lock=True)
+    booking = lock_booking(db, booking_id, facility_id=facility.id)
     policy = get_booking_policy(db, facility.id)
     sale = commerce.lock_sale(db, booking.sale_id) if booking.sale_id else None
     net = commerce.balances(sale).net_paid if sale else 0
@@ -296,13 +361,15 @@ def reschedule_booking(
     duration_minutes: int | None,
     audience: engine.Audience,
     override: bool = False,
+    price_override_paise: int | None = None,
 ) -> Booking:
-    if override:
+    if override or price_override_paise is not None:
         _require(principal, "bookings.override")
-    if audience == "customer":
-        booking = owned_booking(db, principal, booking_id, lock=True)
-    else:
-        booking = engine.get_booking(db, booking_id, facility_id=facility.id, lock=True)
+    booking = lock_booking(
+        db, booking_id, facility_id=facility.id, with_court=True, extra_court_ids=[court_id] if court_id else []
+    )
+    if audience == "customer" and booking.customer_id != principal.id:
+        raise NotFound("Booking not found.", code="booking_not_found")
     old_total, new_total = engine.reschedule(
         db,
         facility,
@@ -313,6 +380,7 @@ def reschedule_booking(
         actor=principal.actor,
         audience=audience,
         override=override,
+        price_override_paise=price_override_paise if audience == "staff" else None,
     )
     if booking.sale_id is not None and new_total != old_total:
         sale = commerce.lock_sale(db, booking.sale_id)
@@ -345,27 +413,21 @@ def check_in_booking(
 ) -> Booking:
     if override:
         _require(principal, "bookings.override")
-    if booking_id is not None:
-        booking = engine.get_booking(db, booking_id, facility_id=facility.id, lock=True)
-    else:
-        booking = engine.find_by_reference(db, facility.id, parse_scan(scan_payload or ""), lock=True)
+    if booking_id is None:
+        booking_id = engine.find_by_reference(db, facility.id, parse_scan(scan_payload or "")).id
+    booking = lock_booking(db, booking_id, facility_id=facility.id)
     engine.check_in(db, booking, principal.actor, policy=get_booking_policy(db, facility.id), override=override)
     return booking
 
 
 # --- provider callback ----------------------------------------------------------------------------------
-def on_payment_captured(db: Session, sale: Sale) -> None:
-    """Called inside webhook processing after a capture has been recorded on ``sale``."""
-    bal = commerce.balances(sale)
-    bookings = list(db.scalars(select(Booking).where(Booking.sale_id == sale.id).with_for_update()))
+def on_payment_captured(db: Session, sale: Sale, payment: Payment, bookings: list[Booking]) -> None:
+    """After ``payment`` was captured on ``sale``. ``bookings`` were locked court-first by the caller."""
     for booking in bookings:
-        if bal.balance_due > 0:
-            continue
-        if booking.status == "held":
-            engine.transition(db, booking, "confirmed", PROVIDER_ACTOR, reason="payment_captured")
-            _notify_confirmed(db, booking)
-        elif booking.status == "expired":
-            if engine.try_reconfirm_expired(db, booking, PROVIDER_ACTOR):
+        if booking.status in ("held", "expired"):
+            if commerce.balances(sale).balance_due > 0:
+                continue  # partially paid: keep holding until the balance arrives
+            if engine.reoccupy_after_payment(db, booking, PROVIDER_ACTOR, reason="payment_captured"):
                 _notify_confirmed(db, booking)
             else:
                 commerce.refund_sale(
@@ -380,13 +442,10 @@ def on_payment_captured(db: Session, sale: Sale) -> None:
                     facility_id=booking.facility_id,
                     details={"reference": booking.reference},
                 )
-        elif booking.status == "cancelled":
+        elif booking.status in ("cancelled", "no_show"):
+            # Refund only the money that just arrived; earlier decisions (e.g. a no-refund cancellation) stand.
             commerce.refund_sale(
-                db,
-                sale,
-                commerce.balances(sale).net_paid,
-                reason="booking_cancelled_before_capture",
-                actor=SYSTEM_ACTOR,
+                db, sale, payment.amount_paise, reason="captured_after_cancellation", actor=SYSTEM_ACTOR
             )
     leftover = commerce.balances(sale).refund_due
     if leftover > 0:  # e.g. an abandoned checkout captured after a retry succeeded

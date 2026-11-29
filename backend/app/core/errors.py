@@ -12,6 +12,7 @@ from typing import Any
 from fastapi import Request
 from fastapi.exceptions import RequestValidationError
 from fastapi.responses import JSONResponse
+from sqlalchemy.exc import IntegrityError
 from starlette.exceptions import HTTPException as StarletteHTTPException
 
 log = logging.getLogger("courtos.errors")
@@ -116,6 +117,23 @@ async def _http_handler(_: Request, exc: Exception) -> JSONResponse:
     )
 
 
+async def _integrity_handler(_: Request, exc: Exception) -> JSONResponse:
+    # A database constraint caught something the service layer did not: report the constraint name only
+    # (never SQL or values) — the data was rejected, nothing was written.
+    orig = getattr(exc, "orig", None)
+    diag = getattr(orig, "diag", None)
+    constraint = getattr(diag, "constraint_name", None)
+    log.warning("integrity_error", extra={"constraint": constraint})
+    return JSONResponse(
+        status_code=409,
+        content=error_body(
+            "constraint_violation",
+            "That change conflicts with existing data or a database rule.",
+            {"constraint": constraint} if constraint else None,
+        ),
+    )
+
+
 async def _unhandled_handler(_: Request, exc: Exception) -> JSONResponse:
     log.exception("unhandled_error", exc_info=exc)
     return JSONResponse(
@@ -128,5 +146,6 @@ EXCEPTION_HANDLERS = {
     AppError: _app_error_handler,
     RequestValidationError: _validation_handler,
     StarletteHTTPException: _http_handler,
+    IntegrityError: _integrity_handler,
     Exception: _unhandled_handler,
 }

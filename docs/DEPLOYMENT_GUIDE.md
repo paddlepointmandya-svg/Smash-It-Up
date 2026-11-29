@@ -8,11 +8,13 @@
 |---|---|---|---|
 | `development` | mock gateway (`/dev/mock-gateway/*` enabled) | console log (+ `OTP_DEV_ECHO`) | laptops / this workspace |
 | `test` | mock | console | pytest |
-| `staging` | mock now → Razorpay **test** keys (Phase 4) | console → WhatsApp/SMS sandbox (Phase 7) | internal pilot at the venue |
-| `production` | Razorpay **live** (after approval) | real WhatsApp/SMS | **refuses to start** with mock payments, console OTP, OTP echo, weak or shared secrets, insecure cookies, `DEBUG`, or `ALLOWED_HOSTS=*` |
+| `staging` | mock provider via **signed webhooks only** (no `/dev/*` gateway) → Razorpay **test** keys (Phase 4) | console → WhatsApp/SMS sandbox (Phase 7) | internal pilot at the venue; **refuses to start** with weak/shared secrets (incl. `MOCK_WEBHOOK_SECRET`), OTP echo, insecure cookies or `DEBUG` |
+| `production` | Razorpay **live** (after approval) | real WhatsApp/SMS | everything staging refuses, plus mock payments, console OTP and `ALLOWED_HOSTS=*` |
 
-The production guard is deliberate: until the Phase 4 (Razorpay) and Phase 7 (notifications) adapters exist, run the
-pilot as `staging` with staff-operated bookings (walk-ins, counter payments) and no public OTP sign-in.
+Dev conveniences — the `/dev/mock-gateway` routes (they confirm bookings without money) and `OTP_DEV_ECHO` — exist only
+in `development` and `test` (ADR-022). Until the Phase 4 (Razorpay) and Phase 7 (notifications) adapters exist, run the
+pilot as `staging` with staff-operated bookings (walk-ins, counter payments) and no public OTP sign-in; staging needs
+HTTPS because `COOKIE_SECURE=true` is enforced.
 
 ## 2. Local development (no Docker)
 ```bash
@@ -46,9 +48,13 @@ the first build must run on a Docker host or in CI.
 
 ## 5. Production configuration checklist
 - [ ] `APP_ENV=production`, `DEBUG=false`, `COOKIE_SECURE=true`, `OTP_DEV_ECHO=false`
-- [ ] Unique ≥32-char `JWT_SECRET`, `OTP_SECRET`, `LINK_SIGNING_SECRET` (stored in the host's secret store)
+- [ ] Unique ≥32-char `JWT_SECRET`, `OTP_SECRET`, `LINK_SIGNING_SECRET` (stored in the host's secret store). Rotating
+      `JWT_SECRET` also invalidates every refresh token (their MAC uses it): everyone signs in again
 - [ ] `ALLOWED_HOSTS=["book.<domain>"]`, `CORS_ORIGINS=["https://book.<domain>"]`, `PUBLIC_BASE_URL=https://book.<domain>`
-- [ ] `FORWARDED_ALLOW_IPS` = the reverse proxy's network (not `*`) if the API is reachable from elsewhere
+- [ ] `FORWARDED_ALLOW_IPS`: the image trusts only `127.0.0.1`; Compose sets the private Docker ranges (only the
+      bundled nginx reaches the API and it overwrites `X-Forwarded-For` with `$remote_addr`). If you add a TLS proxy
+      or load balancer in front, set nginx `real_ip_from` to that proxy only — never trust `X-Forwarded-For` from the
+      internet (OTP per-IP limits depend on it). Never publish the API port
 - [ ] Razorpay live keys + webhook secret (Phase 4, after approval); webhook URL registered
 - [ ] WhatsApp/SMS provider configured (Phase 7, after approval)
 - [ ] Owner account created with a strong password; staff accounts per person (no shared logins)

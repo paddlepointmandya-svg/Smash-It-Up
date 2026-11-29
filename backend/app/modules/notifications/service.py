@@ -1,6 +1,6 @@
 """Notification adapters. Phase 1–6: console adapter (development only). Phase 7: WhatsApp/SMS/email.
 
-Production refuses to start with the console adapter (it would log OTPs) — see Settings._guard_production.
+Production refuses to start with the console adapter (it would log OTPs) — see Settings._guard_deployed.
 """
 
 from __future__ import annotations

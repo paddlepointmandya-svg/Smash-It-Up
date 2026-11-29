@@ -25,20 +25,23 @@ from app.modules.bookings.schemas import (
     CheckInIn,
     CounterPaymentIn,
     LiveOut,
-    RescheduleIn,
     ScanIn,
     StaffBookingIn,
     StaffCancelIn,
+    StaffRescheduleIn,
 )
 from app.modules.customers.models import Customer
 from app.modules.facilities.policy import get_booking_policy
 from app.modules.identity.deps import CurrentFacility, DbSession, Perm
+from app.modules.identity.service import Principal
 
 router = APIRouter(prefix="/admin", tags=["admin · bookings"])
 
 
-def _presenter(db: DbSession, facility) -> BookingPresenter:
-    return BookingPresenter(db, facility, get_booking_policy(db, facility.id))
+def _presenter(db: DbSession, facility, principal: Principal) -> BookingPresenter:
+    return BookingPresenter(
+        db, facility, get_booking_policy(db, facility.id), show_customer_contact=principal.can("customers.view")
+    )
 
 
 @router.get("/live", response_model=LiveOut)
@@ -70,7 +73,7 @@ def staff_availability(
 def list_bookings(
     db: DbSession,
     facility: CurrentFacility,
-    _: Perm("bookings.view"),
+    principal: Perm("bookings.view"),
     date_: Annotated[date | None, Query(alias="date")] = None,
     court_id: uuid.UUID | None = None,
     status: Annotated[str | None, Query(description="comma-separated statuses")] = None,
@@ -95,12 +98,12 @@ def list_bookings(
             Booking.guest_name.ilike(f"%{term}%"),
             Customer.full_name.ilike(f"%{term}%"),
         ]
-        if len(digits) >= 4:
+        if len(digits) >= 4 and principal.can("customers.view"):  # no phone-number probing without the permission
             conds.append(Customer.phone_e164.like(f"%{digits}%"))
         stmt = stmt.outerjoin(Customer, Customer.id == Booking.customer_id).where(or_(*conds))
     total = db.scalar(select(func.count()).select_from(stmt.subquery())) or 0
     rows = list(db.scalars(stmt.order_by(Booking.start_at).limit(limit).offset(offset)))
-    presenter = _presenter(db, facility)
+    presenter = _presenter(db, facility, principal)
     presenter.preload(rows)
     return BookingPage(items=[presenter.admin(b) for b in rows], total=total)
 
@@ -132,7 +135,7 @@ def create_staff_booking(
             override=body.override,
             notes=body.notes,
         )
-        return 201, _presenter(db, facility).admin(booking, details=True).model_dump(mode="json")
+        return 201, _presenter(db, facility, principal).admin(booking, details=True).model_dump(mode="json")
 
     status, payload = run_idempotent(
         db,
@@ -146,15 +149,15 @@ def create_staff_booking(
 
 @router.get("/bookings/{booking_id}", response_model=AdminBookingOut)
 def get_booking(
-    booking_id: uuid.UUID, db: DbSession, facility: CurrentFacility, _: Perm("bookings.view")
+    booking_id: uuid.UUID, db: DbSession, facility: CurrentFacility, principal: Perm("bookings.view")
 ) -> AdminBookingOut:
     booking = engine.get_booking(db, booking_id, facility_id=facility.id)
-    return _presenter(db, facility).admin(booking, details=True)
+    return _presenter(db, facility, principal).admin(booking, details=True)
 
 
-def _done(db: DbSession, facility, booking: Booking) -> AdminBookingOut:
+def _done(db: DbSession, facility, booking: Booking, principal: Principal) -> AdminBookingOut:
     db.commit()
-    return _presenter(db, facility).admin(booking, details=True)
+    return _presenter(db, facility, principal).admin(booking, details=True)
 
 
 @router.post("/bookings/{booking_id}/check-in", response_model=AdminBookingOut)
@@ -166,7 +169,7 @@ def check_in(
     principal: Perm("bookings.checkin"),
 ) -> AdminBookingOut:
     booking = workflows.check_in_booking(db, facility, principal, booking_id=booking_id, override=body.override)
-    return _done(db, facility, booking)
+    return _done(db, facility, booking, principal)
 
 
 @router.post("/check-in/scan", response_model=AdminBookingOut)
@@ -174,7 +177,7 @@ def check_in_scan(
     body: ScanIn, db: DbSession, facility: CurrentFacility, principal: Perm("bookings.checkin")
 ) -> AdminBookingOut:
     booking = workflows.check_in_booking(db, facility, principal, scan_payload=body.payload, override=body.override)
-    return _done(db, facility, booking)
+    return _done(db, facility, booking, principal)
 
 
 @router.post("/bookings/{booking_id}/check-out", response_model=AdminBookingOut)
@@ -183,7 +186,7 @@ def check_out(
 ) -> AdminBookingOut:
     booking = engine.get_booking(db, booking_id, facility_id=facility.id, lock=True)
     engine.check_out(db, booking, principal.actor)
-    return _done(db, facility, booking)
+    return _done(db, facility, booking, principal)
 
 
 @router.post("/bookings/{booking_id}/no-show", response_model=AdminBookingOut)
@@ -192,7 +195,7 @@ def no_show(
 ) -> AdminBookingOut:
     booking = engine.get_booking(db, booking_id, facility_id=facility.id, lock=True)
     engine.mark_no_show(db, booking, principal.actor, policy=get_booking_policy(db, facility.id))
-    return _done(db, facility, booking)
+    return _done(db, facility, booking, principal)
 
 
 @router.post("/bookings/{booking_id}/cancel", response_model=AdminBookingOut)
@@ -212,13 +215,13 @@ def cancel(
         refund_mode=body.refund_mode,
         refund_amount_paise=body.refund_amount_paise,
     )
-    return _done(db, facility, booking)
+    return _done(db, facility, booking, principal)
 
 
 @router.post("/bookings/{booking_id}/reschedule", response_model=AdminBookingOut)
 def reschedule(
     booking_id: uuid.UUID,
-    body: RescheduleIn,
+    body: StaffRescheduleIn,
     db: DbSession,
     facility: CurrentFacility,
     principal: Perm("bookings.update"),
@@ -233,8 +236,9 @@ def reschedule(
         duration_minutes=body.duration_minutes,
         audience="staff",
         override=body.override,
+        price_override_paise=body.price_override_paise,
     )
-    return _done(db, facility, booking)
+    return _done(db, facility, booking, principal)
 
 
 @router.post("/bookings/{booking_id}/payments", response_model=AdminBookingOut)
@@ -256,7 +260,7 @@ def collect_payment(
             amount_paise=body.amount_paise,
             reference=body.reference,
         )
-        return 200, _presenter(db, facility).admin(booking, details=True).model_dump(mode="json")
+        return 200, _presenter(db, facility, principal).admin(booking, details=True).model_dump(mode="json")
 
     status, payload = run_idempotent(
         db,

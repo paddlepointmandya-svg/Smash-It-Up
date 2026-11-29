@@ -150,8 +150,28 @@ def test_reception_cannot_refund_but_manager_can(client, ctx, db):
     r = client.post(
         f"{API}/admin/bookings/{booking_id}/cancel", headers=auth(mgr), json={"reason": "Rain", "refund_mode": "full"}
     )
-    assert r.status_code == 200 and r.json()["payment_status"] == "refunded"
-    assert r.json()["refunds"][0]["status"] == "processed"
+    body = r.json()
+    assert r.status_code == 200 and body["payment_status"] == "refund_pending"
+    assert body["balance_paise"] == 0  # nothing is due on a cancelled booking
+    # Cash goes back by hand: the refund is owed (pending) until the desk records handing it over.
+    refund = body["refunds"][0]
+    assert refund["status"] == "pending" and refund["provider"] == "manual" and refund["can_settle"]
+    assert body["refund_pending_paise"] == walk_in.json()["total_paise"] and body["paid_paise"] == 0
+    pending = client.get(f"{API}/admin/refunds", headers=auth(desk)).json()["items"]
+    assert [p["id"] for p in pending] == [refund["id"]]
+    assert pending[0]["booking_reference"] == body["reference"] and pending[0]["customer_name"] == "Kiran"
+    settled = client.post(
+        f"{API}/admin/refunds/{refund['id']}/settle", headers=auth(desk), json={"method": "cash", "reference": "drawer"}
+    )
+    assert settled.status_code == 200, settled.text
+    assert settled.json()["status"] == "processed" and settled.json()["method"] == "cash"
+    assert not settled.json()["can_settle"]
+    again = client.post(f"{API}/admin/refunds/{refund['id']}/settle", headers=auth(desk), json={"method": "cash"})
+    assert again.status_code == 409 and again.json()["error"]["code"] == "refund_not_settleable"
+    after = client.get(f"{API}/admin/bookings/{booking_id}", headers=auth(desk)).json()
+    assert after["refund_pending_paise"] == 0 and after["refunds"][0]["status"] == "processed"
+    assert after["payment_status"] == "refunded"
+    assert client.get(f"{API}/admin/refunds", headers=auth(desk)).json()["items"] == []
 
 
 def test_pay_later_then_collect_and_overpayment_guard(client, ctx):

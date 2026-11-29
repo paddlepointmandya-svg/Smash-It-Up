@@ -288,6 +288,12 @@ def _validate_rule(data: dict[str, Any]) -> None:
     for key in ("start_minute", "end_minute"):
         if data.get(key) is not None and data[key] % 15:
             raise RuleViolation("Pricing windows must start/end on 15-minute boundaries.", code="validation_error")
+    valid_from, valid_to = data.get("valid_from"), data.get("valid_to")
+    if valid_from is not None and valid_to is not None and valid_from > valid_to:
+        raise RuleViolation("valid_from must be on or before valid_to.", code="validation_error")
+    rate = data.get("rate_per_hour_paise")
+    if rate is not None and rate <= 0:
+        raise RuleViolation("Rate must be positive.", code="validation_error")
 
 
 def create_rule(db: Session, facility: Facility, data: dict[str, Any], actor: Actor) -> PricingRule:
@@ -317,6 +323,9 @@ def update_rule(db: Session, facility: Facility, rule_id: uuid.UUID, data: dict[
         "days_of_week": data.get("days_of_week", rule.days_of_week),
         "start_minute": data.get("start_minute", rule.start_minute),
         "end_minute": data.get("end_minute", rule.end_minute),
+        "valid_from": data.get("valid_from", rule.valid_from),
+        "valid_to": data.get("valid_to", rule.valid_to),
+        "rate_per_hour_paise": data.get("rate_per_hour_paise", rule.rate_per_hour_paise),
     }
     _validate_rule(merged)
     for key, value in data.items():

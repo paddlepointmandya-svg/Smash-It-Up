@@ -15,7 +15,7 @@ from dataclasses import dataclass
 from datetime import datetime, timedelta
 from typing import Literal
 
-from sqlalchemy import delete, func, or_, select
+from sqlalchemy import delete, exists, func, or_, select
 from sqlalchemy.orm import Session
 
 from app.core import clock
@@ -28,9 +28,9 @@ from app.core.security import (
     decode_access_token,
     hash_password,
     hash_token,
-    new_refresh_token,
     otp_code_hash,
     password_needs_rehash,
+    refresh_token_mac,
     verify_password,
 )
 from app.modules.audit.service import SYSTEM_ACTOR, Actor
@@ -43,6 +43,9 @@ from app.modules.notifications.service import get_notifier
 
 PrincipalType = Literal["user", "customer"]
 _EMAIL_RE = re.compile(r"^[^@\s]+@[^@\s]+\.[^@\s]+$")
+# pg_advisory_xact_lock key serialising "remove or deactivate an owner" (two concurrent demotions must not
+# both pass the "another active owner exists" check).
+_OWNER_CHANGE_LOCK = 0x5349_554F
 
 
 @dataclass(frozen=True)
@@ -138,13 +141,15 @@ def _create_session(
     ctx = current()
     now = clock.now()
     ttl, absolute = _ttls(principal_type)
-    token = new_refresh_token()
+    session_id = uuid.uuid4()
+    token = _mint_refresh_token(session_id, 0)
     session = AuthSession(
-        id=uuid.uuid4(),
+        id=session_id,
         principal_type=principal_type,
         user_id=user_id,
         customer_id=customer_id,
         refresh_token_hash=hash_token(token),
+        refresh_generation=0,
         created_at=now,
         last_used_at=now,
         expires_at=now + timedelta(seconds=ttl),
@@ -155,6 +160,28 @@ def _create_session(
     db.add(session)
     db.flush()
     return session, token
+
+
+def _mint_refresh_token(session_id: uuid.UUID, generation: int) -> str:
+    return f"{session_id.hex}.{generation}.{refresh_token_mac(session_id, generation)}"
+
+
+def _parse_refresh_token(token: str | None) -> tuple[uuid.UUID, int] | None:
+    """(session id, generation) for a token this server minted; None for anything else.
+
+    Forged tokens are rejected without side effects, so knowing a session id never lets anyone revoke it.
+    """
+    parts = (token or "").split(".")
+    if len(parts) != 3 or len(parts[0]) != 32 or not parts[1].isdigit() or len(parts[1]) > 9:
+        return None
+    try:
+        session_id = uuid.UUID(hex=parts[0])
+    except ValueError:
+        return None
+    generation = int(parts[1])
+    if not hmac.compare_digest(parts[2], refresh_token_mac(session_id, generation)):
+        return None
+    return session_id, generation
 
 
 def _issue(session: AuthSession, principal_id: uuid.UUID, refresh_token: str) -> IssuedTokens:
@@ -207,37 +234,43 @@ def resolve_access_token(db: Session, token: str, *, facility_id: uuid.UUID | No
 
 
 def refresh_session(db: Session, refresh_token: str | None, *, principal_type: PrincipalType) -> IssuedTokens:
-    if not refresh_token:
+    parsed = _parse_refresh_token(refresh_token)
+    if parsed is None:
         raise Unauthorized(code="session_invalid")
+    session_id, generation = parsed
     s = get_settings()
     now = clock.now()
-    token_hash = hash_token(refresh_token)
-    session = db.scalar(select(AuthSession).where(AuthSession.refresh_token_hash == token_hash).with_for_update())
-    if session is None:
-        previous = db.scalar(select(AuthSession).where(AuthSession.previous_token_hash == token_hash).with_for_update())
-        if previous is not None and previous.revoked_at is None:
-            last = previous.last_used_at or previous.created_at
-            if (now - last).total_seconds() <= s.refresh_reuse_grace_seconds:
-                # Two tabs refreshed at once; the browser already holds the new cookie — client retries.
-                raise Unauthorized("Session was just refreshed; retry.", code="refresh_race")
-            previous.revoked_at = now
-            previous.revoke_reason = "refresh_token_reuse"
-            audit(
-                db,
-                action="auth.refresh_reuse_detected",
-                entity_type="auth_session",
-                entity_id=previous.id,
-                actor=SYSTEM_ACTOR,
-            )
-            db.commit()
+    session = db.scalar(
+        select(AuthSession)
+        .where(AuthSession.id == session_id)
+        .with_for_update()
+        .execution_options(populate_existing=True)
+    )
+    if session is None or session.revoked_at is not None or generation > session.refresh_generation:
+        raise Unauthorized(code="session_invalid")
+    if generation < session.refresh_generation:
+        last = session.last_used_at or session.created_at
+        if (
+            generation == session.refresh_generation - 1
+            and (now - last).total_seconds() <= s.refresh_reuse_grace_seconds
+        ):
+            # Two tabs refreshed at once; the browser already holds the new cookie — client retries.
+            raise Unauthorized("Session was just refreshed; retry.", code="refresh_race")
+        # A genuine but superseded token came back: it was copied. Revoke the whole session (every generation).
+        session.revoked_at = now
+        session.revoke_reason = "refresh_token_reuse"
+        audit(
+            db,
+            action="auth.refresh_reuse_detected",
+            entity_type="auth_session",
+            entity_id=session.id,
+            actor=SYSTEM_ACTOR,
+            details={"presented_generation": generation, "current_generation": session.refresh_generation},
+        )
+        db.commit()  # must survive the raise (see module docstring)
         raise Unauthorized(code="session_invalid")
 
-    if (
-        session.principal_type != principal_type
-        or session.revoked_at is not None
-        or session.expires_at <= now
-        or session.absolute_expires_at <= now
-    ):
+    if session.principal_type != principal_type or session.expires_at <= now or session.absolute_expires_at <= now:
         raise Unauthorized(code="session_invalid")
     principal_id = session.user_id if principal_type == "user" else session.customer_id
     assert principal_id is not None
@@ -254,7 +287,8 @@ def refresh_session(db: Session, refresh_token: str | None, *, principal_type: P
         raise Unauthorized(code="session_invalid")
 
     ttl, _ = _ttls(principal_type)
-    new_token = new_refresh_token()
+    session.refresh_generation += 1
+    new_token = _mint_refresh_token(session.id, session.refresh_generation)
     session.previous_token_hash = session.refresh_token_hash
     session.refresh_token_hash = hash_token(new_token)
     session.last_used_at = now
@@ -264,13 +298,23 @@ def refresh_session(db: Session, refresh_token: str | None, *, principal_type: P
 
 
 def revoke_by_refresh_token(db: Session, refresh_token: str | None, *, reason: str = "logout") -> None:
-    if not refresh_token:
+    parsed = _parse_refresh_token(refresh_token)
+    if parsed is None:
         return
-    session = db.scalar(select(AuthSession).where(AuthSession.refresh_token_hash == hash_token(refresh_token)))
+    session = db.get(AuthSession, parsed[0])
     if session is not None and session.revoked_at is None:
         session.revoked_at = clock.now()
         session.revoke_reason = reason
         db.flush()
+
+
+def _revoke_user_sessions(db: Session, user_id: uuid.UUID, *, reason: str, keep: uuid.UUID | None = None) -> None:
+    now = clock.now()
+    for session in db.scalars(
+        select(AuthSession).where(AuthSession.user_id == user_id, AuthSession.revoked_at.is_(None))
+    ):
+        if session.id != keep:
+            session.revoked_at, session.revoke_reason = now, reason
 
 
 # --- Staff login -------------------------------------------------------------------------------------
@@ -282,12 +326,10 @@ def login_staff(db: Session, email: str, password: str) -> tuple[User, IssuedTok
         burn_password_check(password)
         raise Unauthorized("Incorrect email or password.", code="invalid_credentials")
     if user.locked_until is not None and user.locked_until > now:
-        raise AppError(
-            "Too many failed attempts. Try again later.",
-            code="account_locked",
-            status_code=423,
-            details={"locked_until": user.locked_until.isoformat()},
-        )
+        # Same work and the same answer as a wrong password: lock state must not reveal that an account exists
+        # (or confirm a guessed password). The lockout itself still holds.
+        burn_password_check(password)
+        raise Unauthorized("Incorrect email or password.", code="invalid_credentials")
     if not verify_password(user.password_hash, password):
         user.failed_login_count += 1
         if user.failed_login_count >= s.login_max_failures:
@@ -422,6 +464,31 @@ def _roles_by_code(db: Session, codes: list[str]) -> list[Role]:
     return roles
 
 
+def _has_global_permission(db: Session, user_id: uuid.UUID, code: str) -> bool:
+    return bool(
+        db.scalar(
+            select(
+                exists().where(
+                    UserRole.user_id == user_id,
+                    UserRole.facility_id.is_(None),
+                    RolePermission.role_id == UserRole.role_id,
+                    Permission.id == RolePermission.permission_id,
+                    Permission.code == code,
+                )
+            )
+        )
+    )
+
+
+def _grant_scope(db: Session, actor: Principal | None, facility_id: uuid.UUID | None) -> uuid.UUID | None:
+    """Where new role grants apply: everywhere for global staff admins, else only the actor's venue."""
+    if actor is None or _has_global_permission(db, actor.id, "staff.manage"):
+        return None
+    if facility_id is None:
+        raise Forbidden("Staff changes need a venue context.", code="facility_required")
+    return facility_id
+
+
 def _guard_privileged(actor: Principal, role_codes: set[str]) -> None:
     if role_codes & PRIVILEGED_ROLES and "owner" not in actor.roles:
         raise Forbidden("Only an owner can grant owner or manager roles.", code="privileged_role")
@@ -442,6 +509,7 @@ def create_staff(
     password: str,
     role_codes: list[str],
     phone: str | None = None,
+    facility_id: uuid.UUID | None = None,
 ) -> User:
     email_n = email.strip().lower()
     if not _EMAIL_RE.match(email_n):
@@ -450,6 +518,7 @@ def create_staff(
     roles = _roles_by_code(db, role_codes)
     if actor is not None:
         _guard_privileged(actor, set(role_codes))
+    scope = _grant_scope(db, actor, facility_id)
     if db.scalar(select(User.id).where(User.email == email_n)):
         raise Conflict("A staff account with this email already exists.", code="email_taken")
     phone_e164 = customers.normalize_phone(phone) if phone else None
@@ -464,14 +533,14 @@ def create_staff(
     db.add(user)
     db.flush()
     for role in roles:
-        db.add(UserRole(user_id=user.id, role_id=role.id, facility_id=None))
+        db.add(UserRole(user_id=user.id, role_id=role.id, facility_id=scope))
     audit(
         db,
         action="staff.created",
         entity_type="user",
         entity_id=user.id,
         actor=actor.actor if actor else SYSTEM_ACTOR,
-        details={"roles": sorted(role_codes), "email": email_n},
+        details={"roles": sorted(role_codes), "email": email_n, "facility_id": str(scope) if scope else None},
     )
     db.flush()
     return user
@@ -487,12 +556,18 @@ def update_staff(
     is_active: bool | None = None,
     role_codes: list[str] | None = None,
     password: str | None = None,
+    facility_id: uuid.UUID | None = None,
 ) -> User:
     user = db.get(User, user_id, with_for_update=True)
     if user is None:
         raise NotFound("Staff member not found.")
     existing = set(user_role_codes(db, user.id))
     _guard_privileged(actor, existing | set(role_codes or []))
+    scope = _grant_scope(db, actor, facility_id)
+    if scope is not None and db.scalar(
+        select(exists().where(UserRole.user_id == user.id, UserRole.facility_id.is_(None)))
+    ):
+        raise Forbidden("This account is managed centrally by an owner.", code="global_account")
     changes: dict[str, object] = {}
     if full_name is not None:
         user.full_name = full_name.strip()
@@ -506,24 +581,27 @@ def update_staff(
         user.is_active = is_active
         changes["is_active"] = is_active
         if not is_active:
-            for session in db.scalars(
-                select(AuthSession).where(AuthSession.user_id == user.id, AuthSession.revoked_at.is_(None))
-            ):
-                session.revoked_at = clock.now()
-                session.revoke_reason = "user_deactivated"
+            _revoke_user_sessions(db, user.id, reason="user_deactivated")
     if role_codes is not None:
         roles = _roles_by_code(db, role_codes)
         if "owner" in existing and "owner" not in role_codes:
             _ensure_other_owner(db, user.id)
-        db.execute(delete(UserRole).where(UserRole.user_id == user.id))
+        stmt = delete(UserRole).where(UserRole.user_id == user.id)
+        if scope is not None:  # venue managers replace only their venue's grants
+            stmt = stmt.where(UserRole.facility_id == scope)
+        db.execute(stmt)
         for role in roles:
-            db.add(UserRole(user_id=user.id, role_id=role.id, facility_id=None))
+            db.add(UserRole(user_id=user.id, role_id=role.id, facility_id=scope))
         changes["roles"] = sorted(role_codes)
     if password is not None:
         _validate_password(password, user.email)
         user.password_hash = hash_password(password)
         user.password_changed_at = clock.now()
         changes["password"] = "changed"  # noqa: S105 — audit marker, not a secret
+        # Anyone holding an old session (e.g. the reason the password was reset) is signed out.
+        _revoke_user_sessions(
+            db, user.id, reason="password_changed", keep=actor.session_id if actor.id == user.id else None
+        )
     if is_active is False and "owner" in existing:
         _ensure_other_owner(db, user.id)
     audit(db, action="staff.updated", entity_type="user", entity_id=user.id, actor=actor.actor, details=changes)
@@ -532,6 +610,8 @@ def update_staff(
 
 
 def _ensure_other_owner(db: Session, excluding_user_id: uuid.UUID) -> None:
+    # Serialise owner removals; held until commit, and the count below then sees other committed removals.
+    db.execute(select(func.pg_advisory_xact_lock(_OWNER_CHANGE_LOCK)))
     others = db.scalar(
         select(func.count())
         .select_from(UserRole)

@@ -28,6 +28,8 @@ services:
     environment:
       DATABASE_URL: postgresql+psycopg://courtos:${POSTGRES_PASSWORD}@db:5432/courtos
       RUN_MIGRATIONS: "true"
+      # Only the bundled nginx (same private Docker network) may set X-Forwarded-For; the API has no host port.
+      FORWARDED_ALLOW_IPS: ${FORWARDED_ALLOW_IPS:-172.16.0.0/12,192.168.0.0/16,10.0.0.0/8}
     depends_on:
       db:
         condition: service_healthy

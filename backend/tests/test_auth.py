@@ -41,7 +41,11 @@ def test_staff_lockout_after_five_failures_then_recovers(client, seeded):
     for _ in range(5):
         client.post(f"{API}/auth/staff/login", json={"email": OWNER_EMAIL, "password": "wrong-password-x"})
     r = client.post(f"{API}/auth/staff/login", json={"email": OWNER_EMAIL, "password": OWNER_PASSWORD})
-    assert r.status_code == 423 and r.json()["error"]["code"] == "account_locked"
+    # While locked, even the right password gets the generic answer: no lock-state or password oracle.
+    assert r.status_code == 401 and r.json()["error"]["code"] == "invalid_credentials"
+    wrong = client.post(f"{API}/auth/staff/login", json={"email": OWNER_EMAIL, "password": "wrong-password-x"})
+    unknown = client.post(f"{API}/auth/staff/login", json={"email": "nobody@smashitup.in", "password": "whatever-1"})
+    assert wrong.json() == r.json() == unknown.json()
     clock.advance(minutes=16)
     assert (
         client.post(f"{API}/auth/staff/login", json={"email": OWNER_EMAIL, "password": OWNER_PASSWORD}).status_code

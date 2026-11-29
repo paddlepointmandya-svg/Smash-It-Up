@@ -17,7 +17,7 @@ from sqlalchemy.dialects.postgresql import insert
 from sqlalchemy.orm import Session
 
 from app.core import clock
-from app.core.errors import AppError, Conflict, RuleViolation
+from app.core.errors import AppError, Conflict, NotFound, RuleViolation
 from app.core.money import gst_inclusive_portion
 from app.modules.audit.service import PROVIDER_ACTOR, Actor
 from app.modules.audit.service import record as audit
@@ -27,6 +27,8 @@ from app.modules.commerce.providers import PaymentProvider, ProviderEvent, Provi
 from app.modules.facilities.policy import BookingPolicy
 
 COUNTER_METHODS = ("cash", "upi", "card", "bank_transfer", "other")
+# Error codes that mean "retry the whole transaction", never "reject this provider event".
+TRANSIENT_CODES = frozenset({"concurrent_update"})
 OPEN_PAYMENT_STATUSES = ("created", "pending")
 
 
@@ -36,7 +38,8 @@ def next_sale_number(db: Session) -> str:
 
 
 def lock_sale(db: Session, sale_id: uuid.UUID) -> Sale:
-    sale = db.scalar(select(Sale).where(Sale.id == sale_id).with_for_update())
+    """Lock and re-read the sale (``populate_existing``: an identity-map copy may predate the lock)."""
+    sale = db.scalar(select(Sale).where(Sale.id == sale_id).with_for_update().execution_options(populate_existing=True))
     assert sale is not None
     return sale
 
@@ -101,14 +104,38 @@ def add_booking_adjustment(
 
 @dataclass(frozen=True)
 class Balances:
-    net_paid: int
+    net_paid: int  # captured − refunded − refunds still pending: the money the business keeps
+    pending_refund: int  # recorded but not yet handed back (counter refunds awaiting settlement)
     balance_due: int
-    refund_due: int
+    refund_due: int  # over-payment not yet covered by any refund
 
 
 def balances(sale: Sale) -> Balances:
-    net = sale.paid_paise - sale.refunded_paise
-    return Balances(net_paid=net, balance_due=max(0, sale.total_paise - net), refund_due=max(0, net - sale.total_paise))
+    pending = sale.refund_pending_paise or 0
+    net = sale.paid_paise - sale.refunded_paise - pending
+    return Balances(
+        net_paid=net,
+        pending_refund=pending,
+        balance_due=max(0, sale.total_paise - net),
+        refund_due=max(0, net - sale.total_paise),
+    )
+
+
+def lock_sale_bookings_rows(db: Session, sale_id: uuid.UUID) -> list[Booking]:
+    """Lock a sale's bookings (fresh) *before* the sale itself — lock order booking → sale → payment → refund.
+
+    ``recompute_sale`` writes ``bookings.payment_status``; taking the booking locks first keeps refund and
+    webhook paths from acquiring sale → booking (deadlock-prone against court → booking → sale writers).
+    """
+    return list(
+        db.scalars(
+            select(Booking)
+            .where(Booking.sale_id == sale_id)
+            .order_by(Booking.id)
+            .with_for_update()
+            .execution_options(populate_existing=True)
+        )
+    )
 
 
 def recompute_sale(db: Session, sale: Sale) -> None:
@@ -130,23 +157,29 @@ def recompute_sale(db: Session, sale: Sale) -> None:
         )
         or 0
     )
-    sale.refunded_paise = int(
-        db.scalar(
-            select(func.coalesce(func.sum(Refund.amount_paise), 0)).where(
-                Refund.sale_id == sale.id, Refund.status == "processed"
-            )
-        )
-        or 0
+    refund_totals = dict(
+        db.execute(
+            select(Refund.status, func.coalesce(func.sum(Refund.amount_paise), 0))
+            .where(Refund.sale_id == sale.id, Refund.status.in_(("pending", "processed")))
+            .group_by(Refund.status)
+        ).all()
     )
-    net = sale.paid_paise - sale.refunded_paise
+    sale.refunded_paise = int(refund_totals.get("processed", 0))
+    sale.refund_pending_paise = int(refund_totals.get("pending", 0))
+    net = sale.paid_paise - sale.refunded_paise - sale.refund_pending_paise
+    # Precedence: money still to hand back is the headline (staff must act); then "paid" whenever the kept
+    # money covers the total (a move to a cheaper slot with the difference refunded is still fully paid).
+    # Check-in never reads these labels — it checks the balance (bookings.service.check_in).
     if sale.voided_at is not None:
         status = "void"
+    elif sale.refund_pending_paise > 0:
+        status = "refund_pending"
+    elif net >= sale.total_paise and (net > 0 or sale.total_paise == 0):
+        status = "paid"
     elif sale.refunded_paise > 0 and net <= 0:
         status = "refunded"
     elif sale.refunded_paise > 0:
         status = "partially_refunded"
-    elif net >= sale.total_paise and (net > 0 or sale.total_paise == 0):
-        status = "paid"
     elif net > 0:
         status = "partially_paid"
     else:
@@ -158,6 +191,7 @@ def recompute_sale(db: Session, sale: Sale) -> None:
     booking_status = {
         "paid": "paid",
         "partially_paid": "partially_paid",
+        "refund_pending": "refund_pending",
         "refunded": "refunded",
         "partially_refunded": "partially_refunded",
         "void": "unpaid",
@@ -267,7 +301,12 @@ def record_counter_payment(
 
 
 def refund_sale(db: Session, sale: Sale, amount_paise: int, *, reason: str, actor: Actor) -> list[Refund]:
-    """Refund up to ``amount_paise`` across captured payments (newest first). Manual payments refund instantly."""
+    """Refund up to ``amount_paise`` across captured payments (newest first).
+
+    Gateway payments are refunded through the provider. Counter (manual) payments create a *pending* refund
+    that reception settles when the cash/UPI actually goes back (``settle_refund``) — the books never claim
+    money was returned before it was. Caller holds the sale lock (bookings locked before it).
+    """
     if amount_paise <= 0:
         return []
     pending = int(
@@ -312,15 +351,16 @@ def refund_sale(db: Session, sale: Sale, amount_paise: int, *, reason: str, acto
             created_by_id=actor.id,
             created_at=now,
         )
-        if payment.provider == "manual":
-            refund.status, refund.processed_at = "processed", now
-        else:
+        if payment.provider != "manual":
+            # NOTE(Phase 4): this provider call runs inside the DB transaction; with a real gateway it moves to
+            # a transactional outbox so a rollback can never leave a refund issued but unrecorded.
             result = get_provider(payment.provider).refund(
                 provider_payment_id=payment.provider_payment_id or "",
                 amount_paise=take,
                 notes={"sale": sale.number, "reason": reason[:60]},
             )
             refund.provider_refund_id = result.refund_id
+            refund.method = "provider"
             if result.status == "processed":
                 refund.status, refund.processed_at = "processed", now
         db.add(refund)
@@ -339,6 +379,66 @@ def refund_sale(db: Session, sale: Sale, amount_paise: int, *, reason: str, acto
             details={"sale": sale.number, "reason": reason, "amount_paise": sum(r.amount_paise for r in created)},
         )
     return created
+
+
+def settle_refund(
+    db: Session, facility_id: uuid.UUID, refund_id: uuid.UUID, *, method: str, reference: str | None, actor: Actor
+) -> Refund:
+    """Reception hands a pending counter refund back (cash/UPI/…) and records how.
+
+    Lock order: booking(s) → sale → refund.
+    """
+    if method not in COUNTER_METHODS:
+        raise RuleViolation("Unsupported refund method.", code="validation_error")
+    sale_id = db.scalar(
+        select(Refund.sale_id)
+        .join(Sale, Sale.id == Refund.sale_id)
+        .where(Refund.id == refund_id, Sale.facility_id == facility_id)
+    )
+    if sale_id is None:
+        raise NotFound("Refund not found.", code="refund_not_found")
+    lock_sale_bookings_rows(db, sale_id)
+    sale = lock_sale(db, sale_id)
+    refund = db.scalar(
+        select(Refund).where(Refund.id == refund_id).with_for_update().execution_options(populate_existing=True)
+    )
+    assert refund is not None
+    payment = db.get(Payment, refund.payment_id)
+    if refund.status != "pending" or payment is None or payment.provider != "manual":
+        raise Conflict(
+            "This refund cannot be settled at the counter.",
+            code="refund_not_settleable",
+            details={"status": refund.status, "provider": payment.provider if payment else None},
+        )
+    refund.status, refund.processed_at = "processed", clock.now()
+    refund.method, refund.reference = method, reference
+    refund.processed_by_user_id = actor.id if actor.type == "user" else None
+    db.flush()
+    recompute_sale(db, sale)
+    audit(
+        db,
+        action="refund.settled",
+        entity_type="refund",
+        entity_id=refund.id,
+        actor=actor,
+        facility_id=sale.facility_id,
+        details={"sale": sale.number, "amount_paise": refund.amount_paise, "method": method},
+    )
+    return refund
+
+
+def list_refunds(
+    db: Session, facility_id: uuid.UUID, *, status: str = "pending", limit: int = 100
+) -> list[tuple[Refund, Payment, Sale]]:
+    rows = db.execute(
+        select(Refund, Payment, Sale)
+        .join(Payment, Payment.id == Refund.payment_id)
+        .join(Sale, Sale.id == Refund.sale_id)
+        .where(Sale.facility_id == facility_id, Refund.status == status)
+        .order_by(Refund.created_at.desc())
+        .limit(limit)
+    ).all()
+    return [(r, p, s) for r, p, s in rows]
 
 
 # --- webhooks -------------------------------------------------------------------------------------------
@@ -381,6 +481,8 @@ def handle_webhook(db: Session, provider_name: str, raw_body: bytes, headers: Ma
         row.processed_at, row.processing_error = now, None
         return WebhookResult("processed" if detail != "ignored" else "ignored", detail)
     except AppError as exc:
+        if exc.code in TRANSIENT_CODES:
+            raise  # the caller rolls back and retries; the event stays unprocessed
         row.processed_at, row.processing_error = now, f"{exc.code}: {exc.message}"[:200]
         audit(
             db,
@@ -395,17 +497,27 @@ def handle_webhook(db: Session, provider_name: str, raw_body: bytes, headers: Ma
 
 def _apply_event(db: Session, provider: PaymentProvider, event: ProviderEvent, now: datetime) -> str:
     if event.type in ("payment.captured", "payment.failed"):
-        payment = db.scalar(
-            select(Payment)
-            .where(Payment.provider == provider.name, Payment.provider_order_id == event.order_id)
-            .with_for_update()
-        )
-        if payment is None:
+        ref = db.execute(
+            select(Payment.id, Payment.sale_id).where(
+                Payment.provider == provider.name, Payment.provider_order_id == event.order_id
+            )
+        ).one_or_none()
+        if ref is None:
             raise AppError("Unknown order.", code="unknown_order")
+        from app.modules.bookings.workflows import lock_sale_bookings, on_payment_captured  # late import: no cycle
+
+        # Global lock order: court(s) → booking(s) → sale → payment (ADR-019).
+        bookings = lock_sale_bookings(db, ref.sale_id)
+        sale = lock_sale(db, ref.sale_id)
+        payment = db.scalar(
+            select(Payment).where(Payment.id == ref.id).with_for_update().execution_options(populate_existing=True)
+        )
+        assert payment is not None
         if event.type == "payment.failed":
             if payment.status in OPEN_PAYMENT_STATUSES:
                 payment.status, payment.failure_reason = "failed", "provider_reported_failure"
-                recompute_sale(db, lock_sale(db, payment.sale_id))
+                db.flush()
+                recompute_sale(db, sale)
             return "failed"
         if payment.status == "captured":
             return "already_captured"
@@ -417,7 +529,7 @@ def _apply_event(db: Session, provider: PaymentProvider, event: ProviderEvent, n
             )
         # Capture even if we had cancelled this attempt: the customer's money moved; excess is refunded below.
         payment.status, payment.provider_payment_id, payment.captured_at = "captured", event.payment_id, now
-        sale = lock_sale(db, payment.sale_id)
+        db.flush()
         recompute_sale(db, sale)
         audit(
             db,
@@ -428,14 +540,23 @@ def _apply_event(db: Session, provider: PaymentProvider, event: ProviderEvent, n
             facility_id=sale.facility_id,
             details={"sale": sale.number, "amount_paise": payment.amount_paise},
         )
-        from app.modules.bookings.workflows import on_payment_captured  # late import: avoids a cycle
-
-        on_payment_captured(db, sale)
+        on_payment_captured(db, sale, payment, bookings)
         return "captured"
     if event.type == "refund.processed" and event.refund_id:
-        refund = db.scalar(select(Refund).where(Refund.provider_refund_id == event.refund_id).with_for_update())
+        sale_id = db.scalar(select(Refund.sale_id).where(Refund.provider_refund_id == event.refund_id))
+        if sale_id is None:
+            return "ignored"
+        lock_sale_bookings_rows(db, sale_id)
+        sale = lock_sale(db, sale_id)
+        refund = db.scalar(
+            select(Refund)
+            .where(Refund.provider_refund_id == event.refund_id)
+            .with_for_update()
+            .execution_options(populate_existing=True)
+        )
         if refund is not None and refund.status != "processed":
             refund.status, refund.processed_at = "processed", now
-            recompute_sale(db, lock_sale(db, refund.sale_id))
+            db.flush()
+            recompute_sale(db, sale)
         return "refund_processed"
     return "ignored"

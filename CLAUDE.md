@@ -4,9 +4,10 @@ Court booking + facility operating system for **Smash It Up** (operated by **KVS
 Repo: `paddlepointmandya-svg/smash-it-up` (public — never commit secrets). Working branch: `feature/courtos-foundation`.
 
 ## Status (keep current)
-- ✅ Phase 0 docs · ✅ Phase 1 foundation · ✅ Phase 2 booking engine · ✅ Phase 3 backend (payments core, QR)
-- 🔨 Phase 3 frontend (customer QR booking + reception essentials) — see `frontend/README.md`
-- ⏭ Phase 4: Razorpay adapter (test mode), POS, receipts PDF, cash drawer
+- ✅ Phase 0 docs · ✅ Phase 1 foundation · ✅ Phase 2 booking engine · ✅ Phase 3 backend + frontend (QR booking,
+  reception essentials) · ✅ independent review fixed (ADR-019..022; `tests/test_review_regressions.py`)
+- ⏭ Phase 4: Razorpay adapter (test mode), POS, receipts PDF, cash drawer (reconciles against settled refunds)
+- ⏳ CodeRabbit PR review + push: blocked until the Claude GitHub App is installed for the org
 - Roadmap: `docs/IMPLEMENTATION_ROADMAP.md` · Decisions: `docs/DECISION_LOG.md`
 
 ## Commands
@@ -36,13 +37,19 @@ the suite drops/recreates the `public` schema of that DB and migrates from empty
   `app.core.timeutil`; "now" only from `app.core.clock` (tests freeze it).
 - Errors: raise `AppError` subclasses with stable `code`s (documented in `docs/API_SPECIFICATION.md`).
 
+- **Lock order (ADR-019): court → booking → sale → payment → refund.** Use `workflows.lock_booking` /
+  `lock_sale_bookings` / `commerce.lock_sale_bookings_rows`; re-reads under a lock need `populate_existing`.
+  Never lock a court after a booking (raise `concurrent_update`; webhooks retry it via `TRANSIENT_CODES`).
+
 ## Booking invariants (do not weaken)
 1. `ex_bookings_court_no_overlap`: EXCLUDE (court_id =, time_range &&) WHERE status IN (held, confirmed, checked_in).
 2. Every occupancy change locks the court row first (`facilities.lock_court`, `FOR NO KEY UPDATE`).
 3. Holds are bookings (`status='held'`, `hold_expires_at`); expired holds count as free on read and are expired by the
    next overlapping writer or `sweep()`.
-4. Bookings confirm only via verified provider events (signed webhooks) or an authorised counter payment.
+4. Bookings confirm only via verified provider events (signed webhooks) or an authorised counter payment; a lapsed
+   hold confirms only through `engine.reoccupy_after_payment` (court active, future start, no block, exclusion check).
 5. Every transition writes `booking_status_history` + `audit_logs` in the same transaction (both append-only).
+6. Counter (manual) refunds stay `pending` until settled at the desk; check-in checks the balance, not a status label.
 
 ## Testing rules
 - Real PostgreSQL only (constraints are the product). Concurrency tests use threads with separate sessions.
@@ -55,6 +62,11 @@ the suite drops/recreates the `public` schema of that DB and migrates from empty
 - Alembic autogenerate renders `ExcludeConstraint`, `Computed` and `postgresql_nulls_not_distinct`, but NOT sequences
   or triggers — add those by hand (see migrations 0001/0002) and run `alembic check` after.
 - `btree_gist` is a trusted extension (works for the non-superuser DB owner, e.g. managed Postgres).
+- `SELECT … FOR UPDATE` does NOT refresh an object already in the session's identity map — add
+  `.execution_options(populate_existing=True)` (all lock helpers do).
+- Lock-race tests must use threads (`race()` in `test_review_regressions.py`): two sessions on one thread self-deadlock.
+- Refresh tokens are `<session>.<generation>.<mac>` (MAC keyed by `JWT_SECRET`); rotating that secret signs everyone out.
+- `dev_routes_enabled` / OTP echo only for `APP_ENV` development|test; staging is guarded like production (secrets).
 
 ## Approval required (from the owner) before
 Publishing/pushing (push currently blocked until the Claude GitHub App is installed), new remotes, deploys, paid

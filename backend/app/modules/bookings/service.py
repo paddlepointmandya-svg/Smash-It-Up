@@ -24,6 +24,8 @@ from app.models.base import BLOCKING_BOOKING_STATUSES
 from app.modules.audit.service import SYSTEM_ACTOR, Actor
 from app.modules.audit.service import record as audit
 from app.modules.bookings.models import Booking, BookingStatusHistory
+from app.modules.commerce.models import Sale
+from app.modules.commerce.service import balances
 from app.modules.customers.models import Customer
 from app.modules.facilities import service as facilities
 from app.modules.facilities.models import Court, CourtBlock, Facility
@@ -74,8 +76,8 @@ def get_booking(
     stmt = select(Booking).where(Booking.id == booking_id)
     if facility_id is not None:
         stmt = stmt.where(Booking.facility_id == facility_id)
-    if lock:
-        stmt = stmt.with_for_update()
+    if lock:  # re-read under the lock: an identity-map copy may predate it
+        stmt = stmt.with_for_update().execution_options(populate_existing=True)
     booking = db.scalar(stmt)
     if booking is None:
         raise NotFound("Booking not found.", code="booking_not_found")
@@ -171,12 +173,21 @@ def expire_stale_holds(
     court_id: uuid.UUID | None = None,
     start: datetime | None = None,
     end: datetime | None = None,
+    exclude_id: uuid.UUID | None = None,
+    skip_locked: bool = False,
 ) -> list[uuid.UUID]:
-    stmt = update(Booking).where(Booking.status == "held", Booking.hold_expires_at <= now)
+    """Mark lapsed holds expired (+ history and audit). ``skip_locked``: background sweeps leave rows that a
+    request is working on (it holds the court lock and settles them itself) instead of queueing behind it."""
+    cond = [Booking.status == "held", Booking.hold_expires_at <= now]
     if court_id is not None:
-        stmt = stmt.where(Booking.court_id == court_id)
+        cond.append(Booking.court_id == court_id)
     if start is not None and end is not None:
-        stmt = stmt.where(Booking.start_at < end, Booking.end_at > start)
+        cond += [Booking.start_at < end, Booking.end_at > start]
+    if exclude_id is not None:
+        cond.append(Booking.id != exclude_id)
+    if skip_locked:
+        cond = [Booking.id.in_(_lock_free_ids(db, cond)), Booking.status == "held"]
+    stmt = update(Booking).where(*cond)
     ids = list(
         db.execute(
             stmt.values(status="expired", updated_at=now).returning(Booking.id),
@@ -194,6 +205,14 @@ def expire_stale_holds(
                 reason="hold_expired",
             )
         )
+        audit(
+            db,
+            action="booking.expired",
+            entity_type="booking",
+            entity_id=booking_id,
+            actor=SYSTEM_ACTOR,
+            details={"reason": "hold_expired"},
+        )
     if ids:
         db.flush()
         for booking_id in ids:  # keep identity-map objects consistent with the bulk UPDATE
@@ -201,6 +220,10 @@ def expire_stale_holds(
             if obj is not None:
                 db.expire(obj)
     return ids
+
+
+def _lock_free_ids(db: Session, cond: list) -> list[uuid.UUID]:
+    return list(db.scalars(select(Booking.id).where(*cond).order_by(Booking.id).with_for_update(skip_locked=True)))
 
 
 # --- creation -------------------------------------------------------------------------------------------
@@ -234,6 +257,8 @@ def create_booking(
     if status == "held":
         if customer is None:
             raise RuleViolation("A held booking needs a customer.", code="validation_error")
+        # Lock the customer row so concurrent holds on *different* courts cannot both pass the limit check.
+        db.execute(select(Customer.id).where(Customer.id == customer.id).with_for_update(key_share=True))
         active_holds = (
             db.scalar(
                 select(func.count())
@@ -356,10 +381,52 @@ def transition(db: Session, booking: Booking, to: str, actor: Actor, *, reason: 
     )
 
 
-def try_reconfirm_expired(db: Session, booking: Booking, actor: Actor) -> bool:
-    """Late payment: re-occupy the slot if still free. Returns False if someone else took it."""
-    facilities.lock_court(db, booking.facility_id, booking.court_id)
+def _court_blocked(db: Session, court_id: uuid.UUID, start: datetime, end: datetime) -> bool:
+    return (
+        db.scalar(
+            select(CourtBlock.id)
+            .where(
+                CourtBlock.court_id == court_id,
+                CourtBlock.cancelled_at.is_(None),
+                CourtBlock.start_at < end,
+                CourtBlock.end_at > start,
+            )
+            .limit(1)
+        )
+        is not None
+    )
+
+
+def reoccupy_after_payment(db: Session, booking: Booking, actor: Actor, *, reason: str) -> bool:
+    """Confirm a fully paid held/expired booking, re-validating the slot whenever the hold has lapsed.
+
+    Caller contract: the court row is already locked (``lock_court``) and ``booking`` was re-read
+    ``FOR UPDATE`` with ``populate_existing`` *after* that lock — lock order court → booking → sale → payment.
+    Returns False when the slot can no longer be honoured; the caller must refund.
+    """
     now = clock.now()
+    if booking.status == "held" and booking.hold_expires_at is not None and booking.hold_expires_at > now:
+        transition(db, booking, "confirmed", actor, reason=reason)  # live hold: occupancy was never lost
+        return True
+    if booking.status not in ("held", "expired"):
+        return booking.status in ("confirmed", "checked_in")
+    court = db.get(Court, booking.court_id)
+    if (
+        court is None
+        or not court.is_active
+        or booking.start_at <= now
+        or _court_blocked(db, booking.court_id, booking.start_at, booking.end_at)
+    ):
+        if booking.status == "held":
+            transition(db, booking, "expired", SYSTEM_ACTOR, reason="hold_lapsed_slot_unavailable")
+        return False
+    # Other customers' dead holds must not cost this paying customer the slot.
+    expire_stale_holds(
+        db, now=now, court_id=booking.court_id, start=booking.start_at, end=booking.end_at, exclude_id=booking.id
+    )
+    if booking.status == "held":  # lapsed but never displaced: nothing can overlap it (exclusion constraint)
+        transition(db, booking, "confirmed", actor, reason=f"{reason}_after_hold_lapsed")
+        return True
     try:
         with db.begin_nested():
             booking.status = "confirmed"
@@ -372,7 +439,7 @@ def try_reconfirm_expired(db: Session, booking: Booking, actor: Actor) -> bool:
             db.refresh(booking)
             return False
         raise
-    _history(db, booking, "expired", "confirmed", actor, "late_payment_reconfirmed")
+    _history(db, booking, "expired", "confirmed", actor, f"{reason}_reconfirmed")
     audit(
         db,
         action="booking.confirmed",
@@ -380,7 +447,7 @@ def try_reconfirm_expired(db: Session, booking: Booking, actor: Actor) -> bool:
         entity_id=booking.id,
         actor=actor,
         facility_id=booking.facility_id,
-        details={"from": "expired", "reason": "late_payment_reconfirmed"},
+        details={"from": "expired", "reason": f"{reason}_reconfirmed"},
     )
     return True
 
@@ -428,18 +495,31 @@ def check_in(db: Session, booking: Booking, actor: Actor, *, policy: BookingPoli
             code="checkin_window_closed",
             details={"opens_at": opens.isoformat(), "ends_at": booking.end_at.isoformat()},
         )
-    if booking.payment_status not in ("paid", "waived") and not override:
+    due = balance_due(db, booking)
+    if due > 0 and not override:
         raise Conflict(
             "Collect payment before check-in.",
             code="payment_required",
-            details={"payment_status": booking.payment_status},
+            details={"payment_status": booking.payment_status, "balance_paise": due},
         )
     transition(db, booking, "checked_in", actor, reason="override" if override else None)
     booking.checked_in_at = now
     booking.checked_in_by_user_id = actor.id if actor.type == "user" else None
 
 
+def balance_due(db: Session, booking: Booking) -> int:
+    """What the customer still owes for this booking (its sale's balance; the total if no sale exists yet)."""
+    sale = db.get(Sale, booking.sale_id) if booking.sale_id else None
+    return balances(sale).balance_due if sale is not None else booking.total_paise
+
+
 def check_out(db: Session, booking: Booking, actor: Actor) -> None:
+    if booking.status != "checked_in":  # confirmed → completed is reserved for the sweeper after the session
+        raise Conflict(
+            "Only checked-in bookings can be checked out.",
+            code="invalid_state_transition",
+            details={"from": booking.status, "to": "completed"},
+        )
     transition(db, booking, "completed", actor, reason="checked_out")
     booking.checked_out_at = clock.now()
 
@@ -468,8 +548,13 @@ def reschedule(
     actor: Actor,
     audience: Audience,
     override: bool = False,
+    price_override_paise: int | None = None,
 ) -> tuple[int, int]:
-    """Move a held/confirmed booking. Returns (old_total, new_total). Customers: equal price only."""
+    """Move a held/confirmed booking. Returns (old_total, new_total). Customers: equal price only.
+
+    Caller contract: courts and then the booking are locked first (see ``workflows.reschedule_booking``).
+    Staff moves keep any previously agreed discount unless ``price_override_paise`` sets a new price.
+    """
     now = clock.now()
     policy = get_booking_policy(db, facility.id)
     if booking.status not in ("held", "confirmed"):
@@ -478,6 +563,8 @@ def reschedule(
             code="invalid_state_transition",
             details={"from": booking.status},
         )
+    if booking.status == "held" and booking.hold_expires_at is not None and booking.hold_expires_at <= now:
+        raise Conflict("This hold has expired. Please book again.", code="hold_expired")
     if audience == "customer":
         if not policy.customer_can_reschedule:
             raise Forbidden("Online changes are disabled. Please contact reception.", code="reschedule_not_allowed")
@@ -494,7 +581,7 @@ def reschedule(
             code="price_change_requires_staff",
             details={"current_paise": booking.total_paise, "new_paise": slot.quote.total_paise},
         )
-    expire_stale_holds(db, now=now, court_id=court.id, start=slot.start, end=slot.end)
+    expire_stale_holds(db, now=now, court_id=court.id, start=slot.start, end=slot.end, exclude_id=booking.id)
     before = {
         "court_id": str(booking.court_id),
         "start_at": booking.start_at.isoformat(),
@@ -509,9 +596,15 @@ def reschedule(
             booking.end_at = slot.end
             booking.duration_minutes = duration_minutes
             if audience == "staff":
-                booking.price_paise = slot.quote.total_paise
-                booking.discount_paise = 0
-                booking.total_paise = slot.quote.total_paise
+                new_price = slot.quote.total_paise
+                if price_override_paise is not None:  # explicit new agreed price (bookings.override)
+                    discount = max(0, new_price - price_override_paise)
+                    new_price = price_override_paise + discount
+                else:  # keep a previously agreed discount instead of silently repricing upwards
+                    discount = min(booking.discount_paise, new_price)
+                booking.price_paise = new_price
+                booking.discount_paise = discount
+                booking.total_paise = new_price - discount
             booking.updated_at = now
             db.flush()
     except IntegrityError as exc:
@@ -548,11 +641,11 @@ def reschedule(
 def sweep(db: Session, now: datetime | None = None) -> dict[str, int]:
     """Expire holds; finish past sessions. Safe to run any time (idempotent). Caller commits."""
     now = now or clock.now()
-    expired = expire_stale_holds(db, now=now)
+    expired = expire_stale_holds(db, now=now, skip_locked=True)
     completed = (
         db.execute(
             update(Booking)
-            .where(Booking.status == "checked_in", Booking.end_at <= now)
+            .where(Booking.id.in_(_lock_free_ids(db, [Booking.status == "checked_in", Booking.end_at <= now])))
             .values(status="completed", checked_out_at=Booking.end_at, updated_at=now)
             .returning(Booking.id),
             execution_options={"synchronize_session": False},
@@ -571,6 +664,14 @@ def sweep(db: Session, now: datetime | None = None) -> dict[str, int]:
                 reason="session_ended",
             )
         )
+        audit(
+            db,
+            action="booking.completed",
+            entity_type="booking",
+            entity_id=booking_id,
+            actor=SYSTEM_ACTOR,
+            details={"from": "checked_in", "reason": "session_ended"},
+        )
     finished = 0
     no_shows = 0
     for facility in db.scalars(select(Facility).where(Facility.is_active.is_(True))):
@@ -580,7 +681,18 @@ def sweep(db: Session, now: datetime | None = None) -> dict[str, int]:
         ids = (
             db.execute(
                 update(Booking)
-                .where(Booking.facility_id == facility.id, Booking.status == "confirmed", Booking.end_at <= cutoff)
+                .where(
+                    Booking.id.in_(
+                        _lock_free_ids(
+                            db,
+                            [
+                                Booking.facility_id == facility.id,
+                                Booking.status == "confirmed",
+                                Booking.end_at <= cutoff,
+                            ],
+                        )
+                    )
+                )
                 .values(status=target, updated_at=now)
                 .returning(Booking.id),
                 execution_options={"synchronize_session": False},
@@ -598,6 +710,15 @@ def sweep(db: Session, now: datetime | None = None) -> dict[str, int]:
                     actor_type="system",
                     reason="session_ended",
                 )
+            )
+            audit(
+                db,
+                action=f"booking.{target}",
+                entity_type="booking",
+                entity_id=booking_id,
+                actor=SYSTEM_ACTOR,
+                facility_id=facility.id,
+                details={"from": "confirmed", "reason": "session_ended"},
             )
         if target == "completed":
             finished += len(ids)
@@ -639,9 +760,9 @@ __all__ = [
     "find_by_reference",
     "get_booking",
     "mark_no_show",
+    "reoccupy_after_payment",
     "reschedule",
     "sweep",
     "transition",
-    "try_reconfirm_expired",
     "validate_slot",
 ]

@@ -85,6 +85,7 @@ class AuthSession(UUIDPk, Base):
             "(principal_type = 'customer' AND customer_id IS NOT NULL AND user_id IS NULL)",
             name="principal_consistent",
         ),
+        CheckConstraint("refresh_generation >= 0", name="refresh_generation"),
     )
 
     principal_type: Mapped[str] = mapped_column(String(16))
@@ -92,6 +93,9 @@ class AuthSession(UUIDPk, Base):
     customer_id: Mapped[uuid.UUID | None] = mapped_column(ForeignKey("customers.id", ondelete="CASCADE"), index=True)
     refresh_token_hash: Mapped[str] = mapped_column(String(64), unique=True)
     previous_token_hash: Mapped[str | None] = mapped_column(String(64), index=True)
+    # Rotation counter; the refresh token is "<session hex>.<generation>.<mac>". Any superseded generation
+    # presented again proves the token was copied → the whole session is revoked.
+    refresh_generation: Mapped[int] = mapped_column(Integer, default=0, server_default=text("0"))
     created_at: Mapped[datetime] = mapped_column(default=clock.now, server_default=func.now())
     last_used_at: Mapped[datetime | None]
     expires_at: Mapped[datetime]

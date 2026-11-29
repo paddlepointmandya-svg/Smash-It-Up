@@ -103,6 +103,11 @@ def hmac_sha256_hex(secret: str, message: bytes | str) -> str:
     return hmac.new(secret.encode(), data, hashlib.sha256).hexdigest()
 
 
+def refresh_token_mac(session_id: uuid.UUID, generation: int) -> str:
+    """MAC binding a refresh token to (session, generation): genuine old tokens are recognisable, forgeries not."""
+    return hmac_sha256_hex(get_settings().jwt_secret, f"refresh-token:{session_id}:{generation}")
+
+
 def otp_code_hash(challenge_id: uuid.UUID, code: str) -> str:
     return hmac_sha256_hex(get_settings().otp_secret, f"{challenge_id}:{code}")
 

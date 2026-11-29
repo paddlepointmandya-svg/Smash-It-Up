@@ -78,39 +78,48 @@ class Settings(BaseSettings):
         return self.app_env == "production"
 
     @property
+    def is_deployed(self) -> bool:
+        """Reachable by other people (staging or production): no development conveniences."""
+        return self.app_env in ("staging", "production")
+
+    @property
     def dev_routes_enabled(self) -> bool:
-        """Mock-gateway routes exist only outside production and only with the mock provider."""
-        return not self.is_production and self.payment_provider == "mock"
+        """The mock gateway confirms bookings without money: local development and tests only."""
+        return self.app_env in ("development", "test") and self.payment_provider == "mock"
 
     @property
     def otp_echo_enabled(self) -> bool:
-        return self.otp_dev_echo and not self.is_production
+        return self.otp_dev_echo and self.app_env in ("development", "test")
 
     @model_validator(mode="after")
-    def _guard_production(self) -> Settings:
-        if not self.is_production:
+    def _guard_deployed(self) -> Settings:
+        if not self.is_deployed:
             return self
         problems: list[str] = []
-        for name in ("jwt_secret", "otp_secret", "link_signing_secret"):
+        secrets = ["jwt_secret", "otp_secret", "link_signing_secret"]
+        if self.payment_provider == "mock":
+            secrets.append("mock_webhook_secret")  # signed mock webhooks would confirm bookings for free
+        for name in secrets:
             value = getattr(self, name)
             if value == INSECURE_DEFAULT_SECRET or len(value) < 32:
                 problems.append(f"{name.upper()} must be a unique secret of at least 32 characters")
-        if len({self.jwt_secret, self.otp_secret, self.link_signing_secret}) < 3:
-            problems.append("JWT_SECRET, OTP_SECRET and LINK_SIGNING_SECRET must all differ")
-        if self.payment_provider == "mock":
-            problems.append("PAYMENT_PROVIDER=mock is not allowed in production (Razorpay adapter: Phase 4)")
-        if self.notification_provider == "console":
-            problems.append("NOTIFICATION_PROVIDER=console would log OTPs; a real channel is required (Phase 7)")
+        if len({getattr(self, name) for name in secrets}) < len(secrets):
+            problems.append(f"{', '.join(n.upper() for n in secrets)} must all differ")
         if self.otp_dev_echo:
             problems.append("OTP_DEV_ECHO must be false")
-        if not self.cookie_secure:
-            problems.append("COOKIE_SECURE must be true")
         if self.debug:
             problems.append("DEBUG must be false")
-        if "*" in self.allowed_hosts:
-            problems.append("ALLOWED_HOSTS must list real hostnames")
+        if not self.cookie_secure:
+            problems.append("COOKIE_SECURE must be true (serve over HTTPS)")
+        if self.is_production:
+            if self.payment_provider == "mock":
+                problems.append("PAYMENT_PROVIDER=mock is not allowed in production (Razorpay adapter: Phase 4)")
+            if self.notification_provider == "console":
+                problems.append("NOTIFICATION_PROVIDER=console would log OTPs; a real channel is required (Phase 7)")
+            if "*" in self.allowed_hosts:
+                problems.append("ALLOWED_HOSTS must list real hostnames")
         if problems:
-            raise ValueError("Unsafe production configuration: " + "; ".join(problems))
+            raise ValueError(f"Unsafe {self.app_env} configuration: " + "; ".join(problems))
         return self
 
 

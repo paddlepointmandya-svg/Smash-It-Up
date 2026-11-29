@@ -37,7 +37,8 @@
 | Idempotency | `test_payments.py::test_idempotent_booking_creation` |
 | Pricing | `test_pricing.py` (peak-boundary proration, weekend, priority/validity, court-specific, inactive rules) |
 | Inventory / rentals / POS | Phase 4–5 test suites |
-| Browser tests | `frontend/e2e/*.spec.ts` |
+| Browser tests | `frontend/e2e/*.spec.ts` (customer QR → pay → check-in QR; reception walk-in → check-in; manager cancel with cash refund → desk settles; production nginx headers/CSP) |
+| Independent review regressions | `test_review_regressions.py` — the reviewer's 21 probes rewritten to assert correct behaviour (+7 companion cases): lapsed holds never confirmed over blocks / past slots; refunds limited to the late payment; pending counter refunds + settlement; check-in by balance; concurrent hold limit and last-owner race (threads); multi-generation refresh-token reuse; forged tokens harmless; uniform lockout; staging guard; venue-scoped grants; phone masking; locked re-reads are fresh |
 
 ## 4. Running
 ```bash
