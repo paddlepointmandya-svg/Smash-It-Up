@@ -1,0 +1,116 @@
+# API Specification — v1
+
+Base URL: `/api/v1` · JSON only · interactive schema at `/api/docs` (OpenAPI 3.1, generated from code — the source of truth for payload shapes).
+
+## 1. Conventions
+
+| Topic | Rule |
+|---|---|
+| Auth | `Authorization: Bearer <access JWT>`; refresh via httpOnly cookie (`siu_rt_staff` / `siu_rt_customer`, path `/api/v1/auth`) |
+| CSRF | Cookie-based endpoints (`/auth/refresh`, `/auth/logout`) require header `X-Requested-With: courtos` + SameSite=Strict |
+| Times | ISO-8601 with offset. Responses use the facility timezone (`+05:30`). Naive datetimes are rejected |
+| Dates | `YYYY-MM-DD` interpreted in the facility timezone |
+| Money | integers in paise, fields end with `_paise` |
+| IDs | UUID strings; bookings also have `reference` (`SIU-XXXXXX`) |
+| Idempotency | `Idempotency-Key` header (8–128 chars) on `POST /me/bookings`, `POST /admin/bookings`, `POST /admin/bookings/{id}/payments`. Same key + same body → same response; different body → `409 idempotency_conflict` |
+| Pagination | `limit` (≤ 100, default 25) + `offset`; responses `{ "items": [...], "total": n }` |
+| Errors | `{"error": {"code": "slot_unavailable", "message": "…", "details": {...}}}` |
+
+### Error codes
+`validation_error` 422 · `not_found` 404 · `unauthorized` 401 · `forbidden` 403 · `slot_unavailable` 409 · `invalid_state_transition` 409 · `hold_limit_reached` 409 · `block_conflicts_with_bookings` 409 · `cancellation_window_closed` 409 · `idempotency_conflict` 409 · `outside_operating_hours` 422 · `invalid_slot_alignment` 422 · `invalid_duration` 422 · `too_far_in_advance` 422 · `in_the_past` 422 · `court_unavailable` 422 · `no_price_configured` 422 · `checkin_window_closed` 409 · `payment_required` 409 · `otp_rate_limited` 429 · `otp_invalid` 400 · `otp_expired` 400 · `otp_locked` 429 · `invalid_credentials` 401 · `account_locked` 423 · `invalid_signature` 400 · `customer_blocked` 403
+
+## 2. Health
+| Method | Path | Notes |
+|---|---|---|
+| GET | `/health` | liveness |
+| GET | `/health/ready` | DB round-trip |
+
+## 3. Auth
+| Method | Path | Body → Response |
+|---|---|---|
+| POST | `/auth/otp/request` | `{phone}` → `{challenge_id, expires_in, resend_after, dev_code?}` (`dev_code` only when `OTP_DEV_ECHO=true` outside production) |
+| POST | `/auth/otp/verify` | `{challenge_id, code, full_name?}` → `{access_token, expires_in, principal}` + customer refresh cookie |
+| POST | `/auth/staff/login` | `{email, password}` → `{access_token, expires_in, principal}` + staff refresh cookie |
+| POST | `/auth/refresh?audience=staff\|customer` | cookie → new access token, rotated cookie |
+| POST | `/auth/logout?audience=staff\|customer` | revokes session, clears cookie |
+| GET | `/auth/me` | principal + roles + permissions |
+
+## 4. Public (no auth)
+| Method | Path | Notes |
+|---|---|---|
+| GET | `/public/facilities/{slug}` | name, address, maps link, courts, public policy (durations, window, hold minutes) |
+| GET | `/public/facilities/{slug}/availability?date=&duration_minutes=&court_id=` | per court: `slots[{start_at,end_at,available,reason,price_paise,labels}]` + `occupancy[{start_at,end_at,kind}]` (no PII) |
+| GET | `/public/facilities/{slug}/court-status` | per court: `state` (`available`\|`in_use`\|`maintenance`\|`closed`), `until`, `next_free_at` |
+| GET | `/public/qr/{code}` | resolves a printed QR → `{kind, facility_slug, court_id, court_slug}`; counts the scan |
+| GET | `/public/bookings/{reference}?k=` | signed-link booking summary (masked phone) |
+| GET | `/public/bookings/{reference}/qr.svg?k=` | booking QR image |
+
+## 5. Customer (`principal_type = customer`)
+| Method | Path | Notes |
+|---|---|---|
+| GET/PATCH | `/me` | profile (name, email, consents) |
+| GET | `/me/bookings?scope=upcoming\|past\|all` | |
+| POST | `/me/bookings` | `{court_id, start_at, duration_minutes, source: online\|qr, qr_code?, customer_note?}` → `{booking, payment: {id, provider, checkout}}` · creates hold + sale + online payment |
+| GET | `/me/bookings/{id}` | includes `view_token`/`qr_url` once confirmed |
+| POST | `/me/bookings/{id}/payments` | retry payment while the hold is valid |
+| POST | `/me/bookings/{id}/cancel` | `{reason?}` → policy refund |
+| POST | `/me/bookings/{id}/reschedule` | `{start_at, duration_minutes?, court_id?}` — equal price only, before cutoff |
+
+## 6. Payments
+| Method | Path | Notes |
+|---|---|---|
+| POST | `/payments/webhooks/{provider}` | raw body + signature header (`X-Mock-Signature`; Razorpay: `X-Razorpay-Signature`). Idempotent |
+| GET | `/dev/mock-gateway/orders/{order_id}` | **dev only** — mock checkout details |
+| POST | `/dev/mock-gateway/orders/{order_id}/simulate` | **dev only** — `{outcome: success\|failure}`; emits a *signed* webhook through the real verification path |
+
+## 7. Admin (staff; permission in brackets)
+| Method | Path | Permission |
+|---|---|---|
+| GET | `/admin/live` | bookings.view |
+| GET | `/admin/availability?date=&duration_minutes=` | bookings.view (staff rules: current slot bookable) |
+| GET | `/admin/bookings?date=&court_id=&status=&q=&limit=&offset=` | bookings.view |
+| POST | `/admin/bookings` | bookings.create (+ payments.collect if paying now; + bookings.override for price override) |
+| GET | `/admin/bookings/{id}` | bookings.view (includes status history + payments) |
+| POST | `/admin/bookings/{id}/check-in` | bookings.checkin |
+| POST | `/admin/check-in/scan` | bookings.checkin — `{payload}` = reference or booking URL |
+| POST | `/admin/bookings/{id}/check-out` | bookings.checkin |
+| POST | `/admin/bookings/{id}/no-show` | bookings.checkin |
+| POST | `/admin/bookings/{id}/cancel` | bookings.cancel (+ payments.refund when refunding) |
+| POST | `/admin/bookings/{id}/reschedule` | bookings.update |
+| POST | `/admin/bookings/{id}/payments` | payments.collect — `{method, amount_paise?, reference?}` |
+| GET/POST | `/admin/customers`, GET/PATCH `/admin/customers/{id}` | customers.view / customers.manage |
+| GET/POST | `/admin/courts`, PATCH `/admin/courts/{id}` | courts.manage (GET: bookings.view) |
+| PUT | `/admin/courts/{id}/operating-hours` | courts.manage |
+| GET/POST | `/admin/court-blocks`, POST `/admin/court-blocks/{id}/cancel` | courts.manage |
+| GET/POST | `/admin/pricing-rules`, PATCH/DELETE `/admin/pricing-rules/{id}` | pricing.manage |
+| GET/PUT | `/admin/settings/booking-policy` | settings.manage (GET: bookings.view) |
+| GET | `/admin/qr-codes`, GET `/admin/qr-codes/{id}/image?format=svg\|png`, POST `/admin/qr-codes/{id}/rotate` | qr.manage |
+| GET/POST | `/admin/staff`, PATCH `/admin/staff/{id}`; GET `/admin/roles` | staff.manage |
+| GET | `/admin/audit-logs?entity_type=&entity_id=` | audit.view |
+| POST | `/admin/maintenance/expire-holds` | settings.manage (also a CLI command) |
+
+## 8. Key payloads
+
+**Availability slot**
+```json
+{"start_at":"2026-11-30T18:00:00+05:30","end_at":"2026-11-30T19:00:00+05:30",
+ "available":true,"reason":null,"price_paise":60000,"labels":["Peak"]}
+```
+`reason` ∈ `booked`, `held`, `blocked`, `past`, `too_far`, `no_price`, `court_unavailable`.
+
+**Booking (customer view)**
+```json
+{"id":"…","reference":"SIU-7K4Q9M","status":"confirmed","payment_status":"paid","source":"qr",
+ "court":{"id":"…","name":"Badminton Court 1","slug":"court-1"},
+ "start_at":"…","end_at":"…","duration_minutes":60,
+ "total_paise":60000,"paid_paise":60000,"balance_paise":0,
+ "hold_expires_at":null,"qr_url":"https://…/booking/SIU-7K4Q9M?k=…",
+ "can_cancel":true,"cancel_deadline":"…","can_reschedule":true}
+```
+
+**Mock webhook** (what Razorpay's adapter normalises to)
+```json
+{"id":"evt_…","type":"payment.captured","created_at":"…",
+ "data":{"order_id":"order_…","payment_id":"pay_…","amount_paise":60000,"currency":"INR"}}
+```
+Signature: `X-Mock-Signature: hex(HMAC_SHA256(MOCK_WEBHOOK_SECRET, raw_body))`.
