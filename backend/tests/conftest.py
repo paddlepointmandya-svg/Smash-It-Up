@@ -11,19 +11,20 @@ os.environ.setdefault("LOG_JSON", "false")
 os.environ.setdefault("LOG_LEVEL", "WARNING")
 os.environ.setdefault("PUBLIC_BASE_URL", "https://book.test")
 
-from collections.abc import Iterator  # noqa: E402
-from pathlib import Path  # noqa: E402
+from collections.abc import Iterator
+from pathlib import Path
 
-import pytest  # noqa: E402
-from alembic import command  # noqa: E402
-from alembic.config import Config  # noqa: E402
-from fastapi.testclient import TestClient  # noqa: E402
-from sqlalchemy import text  # noqa: E402
-from sqlalchemy.orm import Session  # noqa: E402
+import pytest
+from alembic.config import Config
+from fastapi.testclient import TestClient
+from sqlalchemy import text
+from sqlalchemy.orm import Session
 
-from app.core import clock  # noqa: E402
-from app.core.db import SessionLocal, get_engine  # noqa: E402
-from app.modules.notifications.service import get_notifier  # noqa: E402
+from alembic import command
+from app.core import clock
+from app.core.db import SessionLocal, get_engine
+from app.models import all as _all_models  # noqa: F401
+from app.modules.notifications.service import get_notifier
 
 BACKEND_DIR = Path(__file__).resolve().parents[1]
 OWNER_EMAIL = "owner@smashitup.in"
@@ -45,9 +46,13 @@ def migrated_database() -> Iterator[None]:
 @pytest.fixture(autouse=True)
 def clean_state(migrated_database: None) -> Iterator[None]:
     with get_engine().begin() as conn:
-        tables = conn.execute(
-            text("SELECT tablename FROM pg_tables WHERE schemaname = 'public' AND tablename <> 'alembic_version'")
-        ).scalars().all()
+        tables = (
+            conn.execute(
+                text("SELECT tablename FROM pg_tables WHERE schemaname = 'public' AND tablename <> 'alembic_version'")
+            )
+            .scalars()
+            .all()
+        )
         if tables:
             conn.execute(text("TRUNCATE " + ", ".join(f'"{t}"' for t in tables) + " RESTART IDENTITY CASCADE"))
     clock.unfreeze()

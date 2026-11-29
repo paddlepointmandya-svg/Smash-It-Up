@@ -35,7 +35,7 @@ def get_engine() -> Engine:
     return _engine
 
 
-def SessionLocal() -> Session:  # noqa: N802 — conventional factory name
+def SessionLocal() -> Session:
     get_engine()
     assert _session_factory is not None
     return _session_factory()

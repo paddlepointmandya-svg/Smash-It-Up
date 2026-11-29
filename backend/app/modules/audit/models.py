@@ -11,9 +11,7 @@ from sqlalchemy.dialects.postgresql import JSONB
 from sqlalchemy.orm import Mapped, mapped_column
 
 from app.core import clock
-from app.models.base import Base, check_in
-
-ACTOR_TYPES = ("user", "customer", "system", "provider")
+from app.models.base import ACTOR_TYPES, Base, check_in
 
 
 class AuditLog(Base):

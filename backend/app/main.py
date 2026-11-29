@@ -10,6 +10,7 @@ from app.core.config import get_settings
 from app.core.context import RequestContextMiddleware
 from app.core.errors import EXCEPTION_HANDLERS
 from app.core.logging import configure_logging
+from app.models import all as _all_models  # noqa: F401 — register every table for FK resolution
 from app.modules.audit.router import router as audit_router
 from app.modules.identity.router import router as auth_router
 from app.modules.identity.router import staff_router

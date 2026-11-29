@@ -21,11 +21,12 @@ NAMING_CONVENTION = {
 
 # Status sets reused by CHECK constraints and services.
 BLOCKING_BOOKING_STATUSES = ("held", "confirmed", "checked_in")
+ACTOR_TYPES = ("user", "customer", "system", "provider")
 
 
 class Base(DeclarativeBase):
     metadata = MetaData(naming_convention=NAMING_CONVENTION)
-    type_annotation_map = {  # noqa: RUF012
+    type_annotation_map = {
         datetime: DateTime(timezone=True),
         date: Date(),
         uuid.UUID: PG_UUID(as_uuid=True),

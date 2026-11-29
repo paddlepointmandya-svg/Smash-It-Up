@@ -20,9 +20,7 @@ DbSession = Annotated[Session, Depends(get_db, scope="function")]
 _bearer = HTTPBearer(auto_error=False, scheme_name="AccessToken")
 
 
-def current_facility(
-    db: DbSession, x_facility: Annotated[str | None, Header(alias="X-Facility")] = None
-) -> Facility:
+def current_facility(db: DbSession, x_facility: Annotated[str | None, Header(alias="X-Facility")] = None) -> Facility:
     return facilities.resolve_facility(db, x_facility)
 
 
@@ -66,6 +64,6 @@ StaffPrincipal = Annotated[Principal, Depends(require_staff)]
 CustomerPrincipal = Annotated[Principal, Depends(require_customer)]
 
 
-def Perm(*permissions: str):  # noqa: N802 — reads like a type annotation at call sites
+def Perm(*permissions: str):
     """``principal: Perm("bookings.view")`` → Annotated dependency enforcing the permissions."""
     return Annotated[Principal, Depends(require_permissions(*permissions))]

@@ -92,7 +92,11 @@ def otp_verify(body: OtpVerifyIn, response: Response, db: DbSession) -> TokenOut
     db.commit()
     _set_refresh_cookie(response, "customer", tokens)
     principal = Principal(
-        type="customer", id=customer.id, session_id=tokens.session_id, name=customer.full_name, phone=customer.phone_e164
+        type="customer",
+        id=customer.id,
+        session_id=tokens.session_id,
+        name=customer.full_name,
+        phone=customer.phone_e164,
     )
     return TokenOut(access_token=tokens.access_token, expires_in=tokens.expires_in, principal=_principal_out(principal))
 
@@ -207,4 +211,3 @@ def list_roles(db: DbSession, _: Perm("staff.manage")) -> list[RoleOut]:
         ).all()
         out.append(RoleOut(code=role.code, name=role.name, description=role.description, permissions=list(perms)))
     return out
-

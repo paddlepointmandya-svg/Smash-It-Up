@@ -100,9 +100,7 @@ def sync_rbac(db: Session) -> None:
         stale = current_ids - wanted
         if stale:
             db.execute(
-                delete(RolePermission).where(
-                    RolePermission.role_id == role.id, RolePermission.permission_id.in_(stale)
-                )
+                delete(RolePermission).where(RolePermission.role_id == role.id, RolePermission.permission_id.in_(stale))
             )
     db.flush()
 
@@ -216,9 +214,7 @@ def refresh_session(db: Session, refresh_token: str | None, *, principal_type: P
     token_hash = hash_token(refresh_token)
     session = db.scalar(select(AuthSession).where(AuthSession.refresh_token_hash == token_hash).with_for_update())
     if session is None:
-        previous = db.scalar(
-            select(AuthSession).where(AuthSession.previous_token_hash == token_hash).with_for_update()
-        )
+        previous = db.scalar(select(AuthSession).where(AuthSession.previous_token_hash == token_hash).with_for_update())
         if previous is not None and previous.revoked_at is None:
             last = previous.last_used_at or previous.created_at
             if (now - last).total_seconds() <= s.refresh_reuse_grace_seconds:
@@ -391,9 +387,7 @@ def verify_otp(
         db.commit()
         if remaining <= 0:
             raise RateLimited("Too many wrong attempts. Request a new code.", code="otp_locked", retry_after=60)
-        raise AppError(
-            "That code is incorrect.", code="otp_invalid", details={"attempts_remaining": remaining}
-        )
+        raise AppError("That code is incorrect.", code="otp_invalid", details={"attempts_remaining": remaining})
     challenge.consumed_at = now
     customer, created = customers.get_or_create_by_phone(db, challenge.phone_e164, full_name=full_name)
     if customer.is_blocked:
@@ -529,7 +523,7 @@ def update_staff(
         _validate_password(password, user.email)
         user.password_hash = hash_password(password)
         user.password_changed_at = clock.now()
-        changes["password"] = "changed"
+        changes["password"] = "changed"  # noqa: S105 — audit marker, not a secret
     if is_active is False and "owner" in existing:
         _ensure_other_owner(db, user.id)
     audit(db, action="staff.updated", entity_type="user", entity_id=user.id, actor=actor.actor, details=changes)

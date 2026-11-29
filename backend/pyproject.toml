@@ -41,13 +41,13 @@ testpaths = ["tests"]
 addopts = "-q -ra"
 
 [tool.ruff]
-line-length = 110
+line-length = 120
 target-version = "py312"
 
 [tool.ruff.lint]
 select = ["E", "F", "I", "B", "UP", "S", "SIM", "RUF"]
-ignore = ["S101", "B008", "RUF012", "S311"]
+ignore = ["S101", "B008", "RUF012", "S311", "RUF001", "RUF002", "RUF003"]
 
 [tool.ruff.lint.per-file-ignores]
-"tests/**" = ["S105", "S106"]
+"tests/**" = ["S105", "S106", "S107", "E501"]
 "alembic/**" = ["E501"]

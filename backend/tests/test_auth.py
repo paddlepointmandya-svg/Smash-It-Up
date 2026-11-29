@@ -43,7 +43,10 @@ def test_staff_lockout_after_five_failures_then_recovers(client, seeded):
     r = client.post(f"{API}/auth/staff/login", json={"email": OWNER_EMAIL, "password": OWNER_PASSWORD})
     assert r.status_code == 423 and r.json()["error"]["code"] == "account_locked"
     clock.advance(minutes=16)
-    assert client.post(f"{API}/auth/staff/login", json={"email": OWNER_EMAIL, "password": OWNER_PASSWORD}).status_code == 200
+    assert (
+        client.post(f"{API}/auth/staff/login", json={"email": OWNER_EMAIL, "password": OWNER_PASSWORD}).status_code
+        == 200
+    )
 
 
 def test_expired_access_token_rejected(client, seeded):

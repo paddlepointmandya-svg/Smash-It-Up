@@ -1,10 +1,10 @@
 """`courtos` command-line interface (operations tasks; each command commits its own transaction).
 
-    courtos migrate                     # alembic upgrade head
-    courtos sync-rbac                   # upsert permissions + system roles
-    courtos seed [--owner-email ...]    # idempotent venue setup (password via COURTOS_OWNER_PASSWORD or prompt)
-    courtos create-owner --email ...    # add another owner
-    courtos expire-holds                # sweep expired holds + finish past bookings (Phase 2)
+courtos migrate                     # alembic upgrade head
+courtos sync-rbac                   # upsert permissions + system roles
+courtos seed [--owner-email ...]    # idempotent venue setup (password via COURTOS_OWNER_PASSWORD or prompt)
+courtos create-owner --email ...    # add another owner
+courtos expire-holds                # sweep expired holds + finish past bookings (Phase 2)
 """
 
 from __future__ import annotations
@@ -16,6 +16,7 @@ import sys
 from pathlib import Path
 
 from app.core.db import SessionLocal
+from app.models import all as _all_models  # noqa: F401 — every table registered before any flush
 
 BACKEND_DIR = Path(__file__).resolve().parents[1]
 
@@ -30,8 +31,9 @@ def _password(arg: str | None) -> str:
 
 
 def cmd_migrate(_: argparse.Namespace) -> None:
-    from alembic import command
     from alembic.config import Config
+
+    from alembic import command
 
     cfg = Config(str(BACKEND_DIR / "alembic.ini"))
     command.upgrade(cfg, "head")
@@ -54,7 +56,8 @@ def cmd_seed(args: argparse.Namespace) -> None:
     with SessionLocal() as db:
         result = seed_base(db, owner_email=args.owner_email, owner_password=password, owner_name=args.owner_name)
         db.commit()
-    print(f"Seeded facility '{result.facility.slug}'. Created: {', '.join(result.created) or 'nothing (already set up)'}")
+    created = ", ".join(result.created) or "nothing (already set up)"
+    print(f"Seeded facility '{result.facility.slug}'. Created: {created}")
 
 
 def cmd_create_owner(args: argparse.Namespace) -> None:
