@@ -1,4 +1,4 @@
-import { useMutation, useQueryClient } from "@tanstack/react-query";
+import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { useEffect, useState } from "react";
 import { Button, Card, ErrorNotice, Field, Input, Skeleton, useToast } from "../design-system";
 import { api } from "../lib/api";
@@ -105,6 +105,83 @@ export function SettingsPage() {
           </Button>
         </div>
       </Card>
+      <VenueCard />
     </div>
+  );
+}
+
+interface Venue {
+  name: string;
+  legal_name: string | null;
+  phone: string | null;
+  email: string | null;
+  address_line1: string | null;
+  address_line2: string | null;
+  city: string | null;
+  state: string | null;
+  postal_code: string | null;
+  latitude: number | null;
+  longitude: number | null;
+  gstin: string | null;
+}
+
+const VENUE_FIELDS: [keyof Venue, string, string?][] = [
+  ["name", "Venue name"],
+  ["phone", "Phone (players see 'Call to book')", "tel"],
+  ["email", "Email", "email"],
+  ["address_line1", "Address line 1"],
+  ["address_line2", "Address line 2"],
+  ["city", "City"],
+  ["state", "State"],
+  ["postal_code", "PIN code"],
+  ["legal_name", "Legal name (receipts)"],
+  ["gstin", "GSTIN (if registered)"],
+];
+
+function VenueCard() {
+  const qc = useQueryClient();
+  const toast = useToast();
+  const venue = useQuery({
+    queryKey: ["admin", "venue"],
+    queryFn: ({ signal }) => api<Venue>("/admin/settings/venue", { audience: "staff", signal }),
+  });
+  const [draft, setDraft] = useState<Venue | null>(null);
+  useEffect(() => {
+    if (venue.data && !draft) setDraft(venue.data);
+  }, [venue.data, draft]);
+  const save = useMutation({
+    mutationFn: (body: Venue) => api<Venue>("/admin/settings/venue", { method: "PUT", audience: "staff", body }),
+    onSuccess: async (v) => {
+      setDraft(v);
+      await qc.invalidateQueries();
+      toast({ tone: "ok", title: "Venue details saved" });
+    },
+  });
+  if (venue.isError) return <ErrorNotice error={venue.error} />;
+  if (!draft) return <Skeleton className="h-48" />;
+  return (
+    <Card className="flex flex-col gap-4 p-5">
+      <h2 className="text-xl font-semibold">Venue details</h2>
+      <div className="grid gap-4 sm:grid-cols-2">
+        {VENUE_FIELDS.map(([key, label, type]) => (
+          <Field key={key} label={label}>
+            {(p) => (
+              <Input
+                {...p}
+                type={type ?? "text"}
+                value={(draft[key] as string | null) ?? ""}
+                onChange={(e) => setDraft({ ...draft, [key]: e.target.value })}
+              />
+            )}
+          </Field>
+        ))}
+      </div>
+      {save.isError ? <ErrorNotice error={save.error} /> : null}
+      <div>
+        <Button loading={save.isPending} onClick={() => save.mutate(draft)}>
+          Save venue details
+        </Button>
+      </div>
+    </Card>
   );
 }

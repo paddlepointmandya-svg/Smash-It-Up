@@ -61,6 +61,8 @@ export interface FacilityPublic {
   maps_url: string | null;
   courts: CourtRef[];
   policy: PublicPolicy;
+  /** False until online payments are live: players see availability and book through reception. */
+  online_booking_enabled: boolean;
 }
 
 export type PublicCourtState = "available" | "in_use" | "maintenance" | "closed";

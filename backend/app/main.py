@@ -1,5 +1,8 @@
 """FastAPI application factory."""
 
+from collections.abc import AsyncIterator
+from contextlib import asynccontextmanager
+
 from fastapi import APIRouter, FastAPI
 from starlette.middleware import Middleware
 from starlette.middleware.cors import CORSMiddleware
@@ -53,7 +56,20 @@ def create_app() -> FastAPI:
     if settings.is_production:
         middleware.insert(0, Middleware(TrustedHostMiddleware, allowed_hosts=settings.allowed_hosts))
 
+    @asynccontextmanager
+    async def lifespan(_: FastAPI) -> AsyncIterator[None]:
+        sweeper = None
+        if settings.sweeper_interval_minutes > 0:
+            from app.web import Sweeper
+
+            sweeper = Sweeper(settings.sweeper_interval_minutes)
+            sweeper.start()
+        yield
+        if sweeper is not None:
+            sweeper.stop()
+
     app = FastAPI(
+        lifespan=lifespan,
         title="Smash It Up CourtOS API",
         version=__version__,
         docs_url="/api/docs",
@@ -66,6 +82,10 @@ def create_app() -> FastAPI:
     for router in _routers():
         api.include_router(router)
     app.include_router(api)
+    if settings.static_dir:  # single-service hosting: the API also serves the web app (same origin)
+        from app.web import mount_web_app
+
+        mount_web_app(app, settings.static_dir)
     # Request context wraps the *whole* stack, including Starlette's ServerErrorMiddleware, so unhandled errors
     # are logged with their request id and the generated 500 still carries X-Request-ID + security headers.
     build_stack = app.build_middleware_stack

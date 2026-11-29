@@ -2,7 +2,7 @@ import { clsx } from "clsx";
 import { QrCode } from "lucide-react";
 import { useEffect, useMemo, useState } from "react";
 import { useNavigate, useParams, useSearchParams } from "react-router";
-import { Button, ErrorNotice, Pill, Skeleton, Tabs, useToast } from "../design-system";
+import { Button, ButtonLink, ErrorNotice, Pill, Skeleton, Tabs, buttonClass, useToast } from "../design-system";
 import {
   addDays,
   dayLabel,
@@ -250,9 +250,25 @@ export function BookPage() {
                 ) : null}
               </div>
             </div>
-            <Button size="lg" onClick={proceed} className="sm:min-w-48">
-              Continue
-            </Button>
+            {facility.data?.online_booking_enabled === false ? (
+              <div className="flex flex-col gap-2 sm:items-end">
+                <p className="text-sm text-mist">Online booking opens soon. To book this slot, call or visit reception.</p>
+                <div className="flex gap-2">
+                  {facility.data.phone ? (
+                    <a href={`tel:${facility.data.phone}`} className={buttonClass("primary", "lg")}>
+                      Call to book
+                    </a>
+                  ) : null}
+                  <ButtonLink to="/contact" variant="secondary" size="lg">
+                    Contact
+                  </ButtonLink>
+                </div>
+              </div>
+            ) : (
+              <Button size="lg" onClick={proceed} className="sm:min-w-48">
+                Continue
+              </Button>
+            )}
           </div>
         </div>
       ) : null}

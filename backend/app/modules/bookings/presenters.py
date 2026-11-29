@@ -11,6 +11,7 @@ from sqlalchemy import select
 from sqlalchemy.orm import Session
 
 from app.core import clock
+from app.core.config import get_settings
 from app.core.money import percent_of
 from app.core.timeutil import zone
 from app.modules.bookings.availability import CourtDay
@@ -290,6 +291,7 @@ def facility_public(facility: Facility, courts: list[Court], policy: BookingPoli
         address=address,
         maps_url=maps,
         courts=[court_ref(c) for c in courts if c.online_booking_enabled],
+        online_booking_enabled=get_settings().online_booking_enabled,
         policy=PublicPolicyOut(
             **policy.model_dump(
                 include={

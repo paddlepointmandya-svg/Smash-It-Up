@@ -1,0 +1,48 @@
+# Render Blueprint — Smash It Up CourtOS on Render's free plan (one web service; database on Neon free).
+# Render: New → Blueprint → pick this repo → fill the values marked "sync: false" → Apply.
+services:
+  - type: web
+    name: smash-it-up
+    runtime: docker
+    plan: free
+    region: singapore            # closest Render region to Mandya/Bengaluru
+    dockerfilePath: ./Dockerfile
+    dockerContext: .
+    branch: main
+    healthCheckPath: /api/v1/health   # liveness only: pings never wake the database
+    autoDeploy: true
+    envVars:
+      - key: APP_ENV
+        value: staging           # "production" requires Razorpay + real SMS/WhatsApp (Phase 4/7)
+      - key: DATABASE_URL
+        sync: false              # paste the Neon connection string (postgresql://…?sslmode=require)
+      - key: BOOTSTRAP_OWNER_EMAIL
+        sync: false              # first owner login, e.g. paddlepoint.mandya@gmail.com
+      - key: BOOTSTRAP_OWNER_PASSWORD
+        sync: false              # 12+ chars; delete this variable after the first sign-in
+      - key: JWT_SECRET
+        generateValue: true
+      - key: OTP_SECRET
+        generateValue: true
+      - key: LINK_SIGNING_SECRET
+        generateValue: true
+      - key: MOCK_WEBHOOK_SECRET
+        generateValue: true
+      - key: COOKIE_SECURE
+        value: "true"
+      - key: OTP_DEV_ECHO
+        value: "false"
+      - key: ONLINE_BOOKING_ENABLED
+        value: "false"           # true once Razorpay keys are added (Phase 4)
+      - key: SWEEPER_INTERVAL_MINUTES
+        value: "30"              # in-process sweeper; keeps Neon's free compute hours low
+      - key: WEB_CONCURRENCY
+        value: "1"               # 512 MB free instance
+      - key: DB_POOL_SIZE
+        value: "3"
+      - key: DB_MAX_OVERFLOW
+        value: "2"
+      - key: FORWARDED_ALLOW_IPS
+        value: "*"               # only Render's proxy can reach the container
+      - key: LOG_JSON
+        value: "true"
