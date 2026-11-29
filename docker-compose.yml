@@ -1,0 +1,73 @@
+# Smash It Up CourtOS — local/production-like stack.
+#   cp .env.example .env   (then set real secrets)
+#   docker compose up -d --build
+#   docker compose exec api courtos seed --owner-email you@example.com   (prompts for a password)
+# Web UI: http://localhost:${WEB_PORT:-8080}   API docs: http://localhost:${WEB_PORT:-8080}/api/docs
+name: courtos
+
+services:
+  db:
+    image: postgres:16-alpine  # includes contrib (btree_gist)
+    environment:
+      POSTGRES_DB: courtos
+      POSTGRES_USER: courtos
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:?Set POSTGRES_PASSWORD in .env}
+      TZ: UTC
+    volumes:
+      - pgdata:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U courtos -d courtos"]
+      interval: 5s
+      timeout: 3s
+      retries: 30
+    restart: unless-stopped
+
+  api:
+    build: ./backend
+    env_file: .env
+    environment:
+      DATABASE_URL: postgresql+psycopg://courtos:${POSTGRES_PASSWORD}@db:5432/courtos
+      RUN_MIGRATIONS: "true"
+      # Only the bundled nginx (same private Docker network) may set X-Forwarded-For; the API has no host port.
+      FORWARDED_ALLOW_IPS: ${FORWARDED_ALLOW_IPS:-172.16.0.0/12,192.168.0.0/16,10.0.0.0/8}
+    depends_on:
+      db:
+        condition: service_healthy
+    expose:
+      - "8000"
+    restart: unless-stopped
+
+  web:
+    build: ./frontend
+    depends_on:
+      - api
+    ports:
+      - "${WEB_PORT:-8080}:80"
+    restart: unless-stopped
+
+  # Phase 7 (notifications, reminders, hold sweeper on a schedule): `docker compose --profile jobs up -d`
+  redis:
+    image: redis:7-alpine
+    profiles: ["jobs"]
+    command: ["redis-server", "--appendonly", "yes"]
+    volumes:
+      - redisdata:/data
+    restart: unless-stopped
+
+  sweeper:
+    build: ./backend
+    profiles: ["jobs"]
+    env_file: .env
+    environment:
+      DATABASE_URL: postgresql+psycopg://courtos:${POSTGRES_PASSWORD}@db:5432/courtos
+      RUN_MIGRATIONS: "false"
+    depends_on:
+      db:
+        condition: service_healthy
+    # Until Celery beat arrives (Phase 7): expire holds / finish sessions every minute.
+    command: ["sh", "-c", "while true; do courtos expire-holds; sleep 60; done"]
+    restart: unless-stopped
+
+volumes:
+  pgdata: {}
+  redisdata: {}

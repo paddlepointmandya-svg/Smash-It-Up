@@ -1,0 +1,72 @@
+# Decision Log (ADRs)
+
+Format: context → decision → consequences. Newest last. Status: Accepted unless noted.
+
+### ADR-001 — Modular monolith
+**Context:** 1 venue, 2 courts; booking, sale, payment and audit must commit atomically. **Decision:** a single FastAPI app with strict module boundaries (`app/modules/*`), one Postgres. **Consequences:** simple ops and true transactions; modules can be extracted later for Mashnu SaaS. No microservices until a measured need exists.
+
+### ADR-002 — Synchronous SQLAlchemy 2 + psycopg 3
+**Context:** async adds complexity (async sessions, async tests, duplicated code for Celery). **Decision:** sync SQLAlchemy 2.0 with psycopg 3; FastAPI runs `def` endpoints in a threadpool. **Consequences:** one service layer reused by API, CLI and Celery; throughput is ample for this workload. Revisit only if profiling shows threadpool saturation.
+
+### ADR-003 — Double-booking prevention: exclusion constraint + per-court lock
+**Decision:** `EXCLUDE USING gist (court_id WITH =, time_range WITH &&) WHERE status IN (held, confirmed, checked_in)` plus `SELECT … FOR NO KEY UPDATE` on the court row for every occupancy change. **Consequences:** the DB guarantees the invariant even under bugs; the lock makes cross-table checks (blocks, hours, stale holds) race-free. Per-court serialisation is irrelevant at this scale.
+
+### ADR-004 — Holds are bookings, not a separate table
+**Decision:** `bookings.status = 'held'` + `hold_expires_at`. **Consequences:** a single constraint covers holds and confirmed bookings; no cross-table race between "hold" and "booking". Expired holds are treated as free on read and expired in-transaction by the next overlapping writer; a sweeper tidies the rest.
+
+### ADR-005 — Maintenance as `court_blocks`, serialised by the court lock
+**Decision:** a separate table (different lifecycle, no customer/price); booking and block writers both take the court lock. **Consequences:** correct without a unified occupancy table; blocks have their own no-overlap constraint.
+
+### ADR-006 — Order-centric commerce core from day one
+**Decision:** every payment belongs to a `sale`; bookings, products, rentals and memberships are `sale_items`. **Consequences:** POS (Phase 4) and memberships (Phase 6) plug in without migrating payments; one reconciliation model.
+
+### ADR-007 — Money in integer paise; GST-inclusive pricing configurable
+**Decision:** `BIGINT` paise everywhere; GST portion computed with integer round-half-up; `prices_include_gst` policy flag. **Consequences:** no float drift; tax display correct for receipts.
+
+### ADR-008 — Separate principals: staff `users` vs `customers`
+**Decision:** staff authenticate with a password and have RBAC roles; customers authenticate with phone OTP and can only access their own data. **Consequences:** smaller blast radius; customer tables stay CRM-shaped; the "Customer" role from the brief is a principal type with fixed scope.
+
+### ADR-009 — Tokens: 15-min access JWT + rotating opaque refresh in an httpOnly cookie
+**Decision:** HS256 JWT access tokens (`sid` claim checked against `auth_sessions` per request, so revocation is instant); refresh tokens hashed in the DB, rotated on use, reuse of a previous token revokes the session. Cookies are SameSite=Strict, path `/api/v1/auth`, plus a custom-header CSRF check. **Consequences:** XSS cannot read refresh tokens; logout and revocation are immediate.
+
+### ADR-010 — Rate limits in Postgres (no Redis until Phase 7)
+**Decision:** OTP and login limits use indexed counts on `otp_challenges` and `users`. **Consequences:** one fewer moving part; works across API replicas. Edge rate limiting (nginx/Cloudflare) is added at deploy.
+
+### ADR-011 — Availability freshness by polling (15 s)
+**Decision:** TanStack Query polling + refetch on focus; the server is authoritative at write time (409 on conflict). **Consequences:** simple and robust; SSE per facility can come later without API changes to booking.
+
+### ADR-012 — QR codes: rotatable records for print, HMAC links for bookings
+**Decision:** printed QR codes (`/q/{code}`) are DB rows that can be rotated and counted; booking QR codes are stateless signed links (`/booking/{ref}?k=HMAC`). **Consequences:** a tampered or stolen sticker is fixed by rotation; booking links can't be guessed or enumerated.
+
+### ADR-013 — `text` + CHECK constraints instead of PG enum types
+**Consequences:** adding a status is a one-line migration; values are still validated by the DB.
+
+### ADR-014 — Mock payment provider through the real webhook path
+**Decision:** the dev "gateway" emits HMAC-signed webhooks that go through the same verification and idempotency code as Razorpay. **Consequences:** payment logic is tested end-to-end without credentials; the mock is disabled when `APP_ENV=production`.
+
+### ADR-015 — Celery deferred to Phase 7
+**Decision:** lazy hold expiry + a CLI/admin sweeper until notifications need a worker. **Consequences:** fewer services in Phases 1–6; no correctness depends on the sweeper.
+
+### ADR-016 — Frontend stack and brand system
+**Decision:** React 19 + TypeScript + Vite + Tailwind v4 + React Router + TanStack Query; a dark sports-tech theme with tokens sampled from the logo (lime `#C7F317`, navy `#04294A` / `#07131C`, blue `#0C72C9`, black, white); Barlow / Barlow Condensed type (self-hosted via Fontsource). **Consequences:** fast mobile loads; a consistent brand; no runtime dependency on Google Fonts.
+
+### ADR-017 — Repository and delivery
+**Context:** the owner designated `paddlepointmandya-svg/smash-it-up` (public, empty) on 2026-11-29; pushes from the Claude workspace are refused until the Claude GitHub App is installed. **Decision:** develop on `feature/courtos-foundation` with local commits; deliver a git bundle until push works; recommend making the repo private. **Consequences:** no work is lost; history is preserved for the first push.
+
+### ADR-018 — Alembic migrations autogenerated, then hand-reviewed
+**Decision:** models are the source; migrations add extensions, exclusion constraints, triggers and sequences by hand where autogenerate can't; tests always migrate an empty DB to head. **Consequences:** schema drift is caught in CI.
+
+### ADR-019 — One global lock order: court → booking → sale → payment → refund
+**Context:** the independent review found paths that locked sale → booking (webhooks, refunds) against others locking court → booking → sale (counter payments), plus identity-map rows that hid concurrent changes. **Decision:** every path acquires locks in that order; locked re-reads use `populate_existing`; a booking moved between the unlocked read and the lock fails with `409 concurrent_update` (webhooks retry 3×) instead of locking court-after-booking; the sweeper uses `SKIP LOCKED`. **Consequences:** deadlock-free by construction; a rare, honest retry instead of a silent wait.
+
+### ADR-020 — Counter refunds are pending until settled; `refund_pending` is a payment status
+**Context:** cash refunds were marked processed the instant a booking was cancelled — even by the customer online, with no cashier involved. **Decision:** manual-provider refunds start `pending`; reception settles them with method + reference; sales track `refund_pending_paise`; `refund_pending` heads the status precedence. Check-in decides on the balance (0 due), never on a status label. **Consequences:** the books match the drawer; customers are told to collect their refund at the desk; Phase 4's cash drawer reconciles against settled refunds.
+
+### ADR-021 — Refresh tokens carry a verifiable generation
+**Context:** reuse detection only recognised the immediately previous token, so a thief who refreshed twice kept the session. **Decision:** token = `<session>.<generation>.<HMAC(JWT_SECRET, session:generation)>`; any genuine superseded generation revokes the session; forgeries are rejected without side effects. **Consequences:** one extra integer column; all old-format cookies were invalidated once (users re-signed in).
+
+### ADR-022 — Staging is a deployed environment
+**Context:** dev conveniences (mock gateway, OTP echo, default secrets) were enabled everywhere except production, including a public staging/pilot. **Decision:** they exist only in `development`/`test`; staging gets the same secret/cookie/debug guard as production (production additionally requires real payment and notification providers). **Consequences:** a public demo needs Razorpay test mode (Phase 4) rather than the mock gateway.
+
+### ADR-023 — Late cancellations allowed, with the late refund percentage
+**Context:** the owner set the rule "cancel 24 h or more before → 60 % refund; later → nothing" (2026-11-29). **Decision:** customers may still cancel online after the cutoff, until the start, receiving `refund_percent_after_cutoff` (0 %); online reschedules still close at the cutoff; the API returns the refund a cancellation would produce *now* (`refund_if_cancelled_*`) so the UI never computes money. **Consequences:** a late cancellation frees the court for resale instead of becoming a no-show — revenue can only go up; the owner can switch it off (`late_cancellation_allowed`) in Settings.

@@ -1,0 +1,75 @@
+import { type RouteObject, createBrowserRouter } from "react-router";
+import { BookPage } from "./customer/BookPage";
+import { CheckoutPage } from "./customer/CheckoutPage";
+import { ConfirmationPage } from "./customer/ConfirmationPage";
+import { ContactPage } from "./customer/ContactPage";
+import { CustomerLayout } from "./customer/CustomerLayout";
+import { HomePage } from "./customer/HomePage";
+import { MyBookingsPage } from "./customer/MyBookingsPage";
+import { MockPayPage, PaymentStatusPage } from "./customer/PaymentPages";
+import { QrEntryPage } from "./customer/QrEntryPage";
+import { AdminNotFound, BootFallback, NotFoundPage, RouteError } from "./shell";
+
+/**
+ * Customer pages ship in the main bundle: a player scanning a court QR code on mobile data
+ * should never wait on a second request. The desk is split per page with route `lazy`.
+ */
+export const routes: RouteObject[] = [
+  {
+    id: "root",
+    HydrateFallback: BootFallback,
+    ErrorBoundary: RouteError,
+    children: [
+      {
+        Component: CustomerLayout,
+        children: [
+          {
+            // Pathless boundary inside the layout keeps the header and footer on screen when a page fails.
+            ErrorBoundary: RouteError,
+            children: [
+              { index: true, Component: HomePage },
+              { path: "book", Component: BookPage },
+              { path: "book/:courtSlug", Component: BookPage },
+              { path: "q/:code", Component: QrEntryPage },
+              { path: "checkout", Component: CheckoutPage },
+              { path: "pay/mock/:orderId", Component: MockPayPage },
+              { path: "booking-status/:bookingId", Component: PaymentStatusPage },
+              { path: "booking/:reference", Component: ConfirmationPage },
+              { path: "my-bookings", Component: MyBookingsPage },
+              { path: "contact", Component: ContactPage },
+              { path: "*", Component: NotFoundPage },
+            ],
+          },
+        ],
+      },
+      {
+        path: "admin/login",
+        lazy: () => import("./admin/LoginPage").then((m) => ({ Component: m.LoginPage })),
+      },
+      {
+        path: "admin",
+        lazy: () => import("./admin/AdminLayout").then((m) => ({ Component: m.AdminLayout })),
+        children: [
+          {
+            ErrorBoundary: RouteError,
+            children: [
+              { index: true, lazy: () => import("./admin/LivePage").then((m) => ({ Component: m.LivePage })) },
+              { path: "walk-in", lazy: () => import("./admin/WalkInPage").then((m) => ({ Component: m.WalkInPage })) },
+              { path: "bookings", lazy: () => import("./admin/BookingsPage").then((m) => ({ Component: m.BookingsPage })) },
+              { path: "check-in", lazy: () => import("./admin/CheckInPage").then((m) => ({ Component: m.CheckInPage })) },
+              { path: "qr", lazy: () => import("./admin/QrPage").then((m) => ({ Component: m.QrPage })) },
+              { path: "courts", lazy: () => import("./admin/CourtsPage").then((m) => ({ Component: m.CourtsPage })) },
+              { path: "pricing", lazy: () => import("./admin/PricingPage").then((m) => ({ Component: m.PricingPage })) },
+              { path: "settings", lazy: () => import("./admin/SettingsPage").then((m) => ({ Component: m.SettingsPage })) },
+              { path: "*", Component: AdminNotFound },
+            ],
+          },
+        ],
+      },
+    ],
+  },
+];
+
+export function createAppRouter() {
+  return createBrowserRouter(routes);
+}

@@ -1,0 +1,14 @@
+{
+  "name": "Smash It Up",
+  "short_name": "Smash It Up",
+  "description": "Book a badminton court at Smash It Up.",
+  "start_url": "/",
+  "scope": "/",
+  "display": "standalone",
+  "background_color": "#050B14",
+  "theme_color": "#07131C",
+  "icons": [
+    { "src": "/brand/icon-192.png", "sizes": "192x192", "type": "image/png" },
+    { "src": "/brand/icon-512.png", "sizes": "512x512", "type": "image/png" }
+  ]
+}
