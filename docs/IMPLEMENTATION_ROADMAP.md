@@ -31,3 +31,26 @@ Each phase ends with working functionality, passing tests, and updated docs. A p
 | Phase 7 | Meta Business verification + WhatsApp templates; optional DLT registration for SMS; email domain |
 | Every push | Claude GitHub App installed on the repo (push currently blocked) |
 | Deploy | Hosting choice + approval (see DEPLOYMENT_GUIDE) |
+
+## Appendix — Phase 9 design sketch: CourtOS agent channel (MCP)
+Goal: let Mashnu AI's WhatsApp and voice agents book courts conversationally using the **same** booking services
+(no second booking path). Built with the mcp-builder guidance once the Phase 4 API is stable.
+
+| Decision | Choice |
+|---|---|
+| Server | Python FastMCP inside the backend repo (`backend/app/agent_mcp/`), importing the existing services — one source of truth for rules |
+| Transport | Streamable HTTP, stateless JSON, mounted at `/mcp` behind the same nginx/TLS |
+| Auth | Per-agent API key → a service principal with a dedicated `agent` role (no refunds, no overrides); bookings created with `source='agent'` (already allowed by the schema) |
+| Customer identity | Phone verified by the channel (WhatsApp sender ID is verified by Meta) or by OTP for voice; per-phone hold limits still apply |
+| Payments | Agent never handles money: `courtos_create_payment_link` returns the hosted checkout URL |
+
+Tools (prefix `courtos_`, all inputs validated by Pydantic, paginated outputs, actionable errors):
+| Tool | Hints | Purpose |
+|---|---|---|
+| `courtos_get_venue` | readOnly, idempotent | name, address, courts, durations, policy summary |
+| `courtos_check_availability` | readOnly, idempotent | date + duration (+ court) → bookable slots with prices |
+| `courtos_hold_slot` | not readOnly, not idempotent (takes an idempotency key) | create a held booking for a verified phone |
+| `courtos_create_payment_link` | not readOnly | checkout URL for a held booking |
+| `courtos_get_booking` | readOnly | status by reference for the same phone |
+| `courtos_cancel_booking` | destructive | cancel within policy (refund per policy) |
+Evaluation: 10 read-only QA pairs per the mcp-builder evaluation guide (e.g. "cheapest 90-minute slot on Saturday morning").
