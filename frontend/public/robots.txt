@@ -1,0 +1,13 @@
+# Booking, payment and desk pages carry private links; keep them out of search results.
+User-agent: *
+Allow: /$
+Allow: /book
+Allow: /contact
+Disallow: /admin
+Disallow: /booking/
+Disallow: /booking-status/
+Disallow: /pay/
+Disallow: /checkout
+Disallow: /my-bookings
+Disallow: /q/
+Disallow: /api/

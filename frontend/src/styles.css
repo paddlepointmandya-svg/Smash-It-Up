@@ -1,0 +1,114 @@
+@import "tailwindcss";
+
+/* Smash It Up — brand tokens sampled from the official logo. */
+@theme {
+  --color-night: #050b14;
+  --color-court: #07131c;
+  --color-raised: #0b1f33;
+  --color-deep: #04294a;
+  --color-line: #1a3550;
+  --color-lime: #c7f317;
+  --color-lime-dim: #a6cc12;
+  --color-blue: #0c72c9;
+  --color-electric: #2d8cff;
+  --color-chalk: #f6f7f9;
+  --color-mist: #a9bccf;
+  --color-fog: #7f95ab;
+  --color-kvs: #37699b;
+  --color-danger: #ff6b6b;
+  --color-warn: #ffb547;
+  --color-ok: #3ddc97;
+
+  --font-display: "Barlow Condensed", "Arial Narrow", system-ui, sans-serif;
+  --font-sans: "Barlow", system-ui, -apple-system, "Segoe UI", sans-serif;
+
+  --radius-court: 1.25rem;
+  --ease-snappy: cubic-bezier(0.2, 0, 0, 1);
+}
+
+@layer base {
+  :root {
+    color-scheme: dark;
+  }
+  html {
+    -webkit-text-size-adjust: 100%;
+    text-rendering: optimizeLegibility;
+  }
+  body {
+    @apply bg-night font-sans text-chalk antialiased;
+    min-height: 100dvh;
+  }
+  /* One consistent, highly visible focus ring (lime on navy = AAA contrast). */
+  :focus-visible {
+    outline: 3px solid var(--color-lime);
+    outline-offset: 2px;
+    border-radius: 6px;
+  }
+  ::selection {
+    background: var(--color-lime);
+    color: var(--color-night);
+  }
+  dialog::backdrop {
+    background: rgb(5 11 20 / 0.78);
+    backdrop-filter: blur(3px);
+  }
+}
+
+@layer components {
+  /* Scoreboard numerals: condensed italic, tabular. */
+  .scoreboard {
+    font-family: var(--font-display);
+    font-style: italic;
+    font-weight: 800;
+    font-variant-numeric: tabular-nums;
+    letter-spacing: -0.01em;
+  }
+  .display {
+    font-family: var(--font-display);
+    font-style: italic;
+    font-weight: 900;
+    line-height: 0.92;
+    letter-spacing: -0.015em;
+  }
+  .court-glow {
+    filter: drop-shadow(0 0 10px rgb(199 243 23 / 0.45));
+  }
+}
+
+@media (prefers-reduced-motion: no-preference) {
+  .pulse-available {
+    animation: pulse-available 2.4s var(--ease-snappy) infinite;
+  }
+  @keyframes pulse-available {
+    0%,
+    100% {
+      opacity: 1;
+    }
+    50% {
+      opacity: 0.55;
+    }
+  }
+  .rise-in {
+    animation: rise-in 420ms var(--ease-snappy) both;
+  }
+  @keyframes rise-in {
+    from {
+      opacity: 0;
+      transform: translateY(10px);
+    }
+    to {
+      opacity: 1;
+      transform: none;
+    }
+  }
+}
+
+@media print {
+  body {
+    background: #fff !important;
+    color: #000 !important;
+  }
+  .no-print {
+    display: none !important;
+  }
+}
