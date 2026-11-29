@@ -17,7 +17,15 @@ Base URL: `/api/v1` · JSON only · interactive schema at `/api/docs` (OpenAPI 3
 | Errors | `{"error": {"code": "slot_unavailable", "message": "…", "details": {...}}}` |
 
 ### Error codes
-`validation_error` 422 · `not_found` 404 · `unauthorized` 401 · `forbidden` 403 · `slot_unavailable` 409 · `invalid_state_transition` 409 · `hold_limit_reached` 409 · `block_conflicts_with_bookings` 409 · `cancellation_window_closed` 409 · `idempotency_conflict` 409 · `outside_operating_hours` 422 · `invalid_slot_alignment` 422 · `invalid_duration` 422 · `too_far_in_advance` 422 · `in_the_past` 422 · `court_unavailable` 422 · `no_price_configured` 422 · `checkin_window_closed` 409 · `payment_required` 409 · `otp_rate_limited` 429 · `otp_invalid` 400 · `otp_expired` 400 · `otp_locked` 429 · `invalid_credentials` 401 · `account_locked` 423 · `invalid_signature` 400 · `customer_blocked` 403
+| Area | Codes |
+|---|---|
+| Generic | `validation_error` 422 · `not_found` 404 · `unauthorized` 401 · `forbidden` 403 (details.missing_permissions) · `internal_error` 500 |
+| Auth | `invalid_credentials` 401 · `account_locked` 423 · `token_expired` / `token_invalid` / `session_invalid` 401 · `refresh_race` 401 (retry once) · `csrf_failed` 403 · `staff_only` / `customer_only` 403 · `otp_rate_limited` 429 (Retry-After) · `otp_invalid` 400 (details.attempts_remaining) · `otp_expired` 400 · `otp_locked` 429 · `invalid_phone` 422 · `customer_blocked` 403 · `weak_password` / `invalid_email` / `unknown_role` / `last_owner` / `self_deactivation` 422 · `privileged_role` 403 · `email_taken` 409 |
+| Booking rules | `invalid_duration` · `invalid_slot_alignment` · `outside_operating_hours` · `in_the_past` · `too_far_in_advance` · `court_unavailable` · `no_price_configured` (all 422) |
+| Booking conflicts | `slot_unavailable` 409 (details.reason booked/blocked) · `hold_limit_reached` 409 · `hold_expired` 409 · `invalid_state_transition` 409 · `change_window_closed` 409 · `price_change_requires_staff` 409 · `checkin_window_closed` 409 · `payment_required` 409 · `too_early_for_no_show` 409 · `reschedule_not_allowed` 403 |
+| Venue | `block_conflicts_with_bookings` 409 (details.bookings) · `block_overlaps_block` 409 · `overlapping_hours` 422 · `court_exists` 409 · `qr_inactive` 404 |
+| Money | `nothing_to_pay` 409 · `overpayment` 422 · `invalid_signature` 400 · webhook `detail`: `amount_mismatch` / `unknown_order` (event stored, 200) |
+| Idempotency | `idempotency_conflict` 409 · `request_in_progress` 409 |
 
 ## 2. Health
 | Method | Path | Notes |
@@ -84,7 +92,7 @@ Base URL: `/api/v1` · JSON only · interactive schema at `/api/docs` (OpenAPI 3
 | GET/POST | `/admin/court-blocks`, POST `/admin/court-blocks/{id}/cancel` | courts.manage |
 | GET/POST | `/admin/pricing-rules`, PATCH/DELETE `/admin/pricing-rules/{id}` | pricing.manage |
 | GET/PUT | `/admin/settings/booking-policy` | settings.manage (GET: bookings.view) |
-| GET | `/admin/qr-codes`, GET `/admin/qr-codes/{id}/image?format=svg\|png`, POST `/admin/qr-codes/{id}/rotate` | qr.manage |
+| GET | `/admin/qr-codes`, POST `/admin/qr-codes/ensure`, GET `/admin/qr-codes/{id}/image?format=svg\|png&scale=`, POST `/admin/qr-codes/{id}/rotate` | qr.manage |
 | GET/POST | `/admin/staff`, PATCH `/admin/staff/{id}`; GET `/admin/roles` | staff.manage |
 | GET | `/admin/audit-logs?entity_type=&entity_id=` | audit.view |
 | POST | `/admin/maintenance/expire-holds` | settings.manage (also a CLI command) |

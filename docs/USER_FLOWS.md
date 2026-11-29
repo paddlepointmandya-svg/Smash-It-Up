@@ -30,7 +30,7 @@ stateDiagram-v2
 | held → expired | system | `now ≥ hold_expires_at` |
 | expired → confirmed | system | Captured payment arrives late; re-insert passes the exclusion constraint; otherwise auto-refund |
 | confirmed → checked_in | staff `bookings.checkin` | `start − 30 min ≤ now < end`; unpaid allowed only with `bookings.override` |
-| confirmed → cancelled | customer | `now ≤ start − cutoff`; refund per policy |
+| confirmed → cancelled | customer | `now ≤ start − cutoff` (else `change_window_closed`); refund per policy |
 | confirmed → cancelled | staff `bookings.cancel` | Refund requires `payments.refund` |
 | confirmed → no_show | staff `bookings.checkin` | `now ≥ start + grace` |
 | reschedule (held/confirmed) | customer (same price, before cutoff) / staff `bookings.update` | Court lock + exclusion constraint; price delta recorded as `booking_adjustment` |
