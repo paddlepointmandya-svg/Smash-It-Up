@@ -11,7 +11,7 @@ import { StrictMode } from "react";
 import { createRoot } from "react-dom/client";
 import { RouterProvider } from "react-router/dom";
 import { ToastProvider } from "./design-system";
-import { ApiError } from "./lib/api";
+import { ApiError, onLogout } from "./lib/api";
 import { createAppRouter } from "./router";
 
 const queryClient = new QueryClient({
@@ -27,6 +27,12 @@ const queryClient = new QueryClient({
     },
     mutations: { retry: false },
   },
+});
+
+// Shared devices (a phone passed around, the desk tablet): nothing from the previous session may linger.
+onLogout((audience) => {
+  queryClient.removeQueries({ queryKey: audience === "customer" ? ["my-bookings"] : ["admin"] });
+  if (audience === "customer") queryClient.removeQueries({ queryKey: ["my-booking"] });
 });
 
 const router = createAppRouter();

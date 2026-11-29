@@ -292,6 +292,10 @@ def collect_payment(
     if booking.status in ("cancelled", "expired", "no_show"):
         raise Conflict(f"Cannot take payment for a {booking.status} booking.", code="invalid_state_transition")
     sale = _sale_for(db, booking, facility, principal.actor, booking.source)
+    lapsed = booking.status == "held" and booking.hold_expires_at is not None and booking.hold_expires_at <= clock.now()
+    if lapsed and amount_paise is not None and amount_paise < commerce.balances(sale).balance_due:
+        # A part-payment can't re-secure a lapsed hold, and would leave money on a booking nobody honours.
+        raise Conflict("This hold has lapsed. Take the full amount or create a new booking.", code="hold_expired")
     commerce.record_counter_payment(
         db,
         sale,
@@ -422,7 +426,18 @@ def on_payment_captured(db: Session, sale: Sale, payment: Payment, bookings: lis
     for booking in bookings:
         if booking.status in ("held", "expired"):
             if commerce.balances(sale).balance_due > 0:
-                continue  # partially paid: keep holding until the balance arrives
+                live = booking.status == "held" and (
+                    booking.hold_expires_at is None or booking.hold_expires_at > clock.now()
+                )
+                if live:
+                    continue  # partially paid live hold: the balance can still arrive
+                # Partial money on a hold nobody will honour: return it rather than strand it.
+                if booking.status == "held":
+                    engine.transition(db, booking, "expired", SYSTEM_ACTOR, reason="hold_lapsed_partly_paid")
+                commerce.refund_sale(
+                    db, sale, payment.amount_paise, reason="partial_payment_on_lapsed_hold", actor=SYSTEM_ACTOR
+                )
+                continue
             if engine.reoccupy_after_payment(db, booking, PROVIDER_ACTOR, reason="payment_captured"):
                 _notify_confirmed(db, booking)
             else:

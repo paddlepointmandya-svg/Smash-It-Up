@@ -4,7 +4,8 @@ version = "0.1.0"
 description = "Smash It Up CourtOS — backend API (FastAPI modular monolith)"
 requires-python = ">=3.12"
 dependencies = [
-    "fastapi>=0.115,<1.0",
+    "fastapi>=0.121,<1.0",
+    "starlette>=1.0,<2.0",
     "uvicorn[standard]>=0.32",
     "sqlalchemy>=2.0.36,<2.1",
     "psycopg[binary]>=3.2",

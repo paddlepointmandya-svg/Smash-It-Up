@@ -246,9 +246,9 @@ def create_booking(
     customer_note: str | None = None,
     qr_code_id: uuid.UUID | None = None,
 ) -> Booking:
-    now = clock.now()
     policy = get_booking_policy(db, facility.id)
     court = facilities.lock_court(db, facility.id, court_id)
+    now = clock.now()  # after the lock wait: holds that lapsed meanwhile are free, new hold timer starts now
     slot = validate_slot(
         db, facility, court, start_at, duration_minutes, policy, audience=audience, override=override, now=now
     )

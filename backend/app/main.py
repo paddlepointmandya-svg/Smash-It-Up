@@ -33,7 +33,6 @@ def create_app() -> FastAPI:
     configure_logging(settings.log_level, settings.log_json)
 
     middleware = [
-        Middleware(RequestContextMiddleware, hsts=settings.is_deployed),
         Middleware(
             CORSMiddleware,
             allow_origins=settings.cors_origins,
@@ -67,6 +66,10 @@ def create_app() -> FastAPI:
     for router in _routers():
         api.include_router(router)
     app.include_router(api)
+    # Request context wraps the *whole* stack, including Starlette's ServerErrorMiddleware, so unhandled errors
+    # are logged with their request id and the generated 500 still carries X-Request-ID + security headers.
+    build_stack = app.build_middleware_stack
+    app.build_middleware_stack = lambda: RequestContextMiddleware(build_stack(), hsts=settings.is_deployed)  # type: ignore[method-assign]
     return app
 
 

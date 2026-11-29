@@ -118,6 +118,8 @@ export interface RequestOptions {
   audience?: Audience;
   idempotencyKey?: string;
   signal?: AbortSignal;
+  /** Signed booking-link key: sent as a header so it never lands in URLs, logs or referrers. */
+  bookingKey?: string;
 }
 
 const RETRYABLE_AUTH = new Set(["token_expired", "token_invalid", "unauthorized"]);
@@ -129,6 +131,7 @@ async function send(path: string, opts: RequestOptions): Promise<Response> {
   const session = opts.audience ? sessions[opts.audience] : null;
   if (session) headers.Authorization = `Bearer ${session.token}`;
   if (opts.idempotencyKey) headers["Idempotency-Key"] = opts.idempotencyKey;
+  if (opts.bookingKey) headers["X-Booking-Key"] = opts.bookingKey;
   try {
     return await fetch(`${API_BASE}${path}`, {
       method: opts.method ?? "GET",
@@ -164,8 +167,8 @@ export async function api<T>(path: string, opts: RequestOptions = {}): Promise<T
   return (await res.json()) as T;
 }
 
-export async function apiBlobUrl(path: string, audience: Audience): Promise<string> {
-  const res = await request(path, { audience });
+export async function apiBlobUrl(path: string, audience?: Audience, bookingKey?: string): Promise<string> {
+  const res = await request(path, { audience, bookingKey });
   return URL.createObjectURL(await res.blob());
 }
 
@@ -198,7 +201,16 @@ export async function logout(audience: Audience): Promise<void> {
     });
   } finally {
     setSession(audience, null);
+    for (const listener of logoutListeners) listener(audience);
   }
+}
+
+type LogoutListener = (audience: Audience) => void;
+const logoutListeners = new Set<LogoutListener>();
+/** Runs after any sign-out (all call sites), e.g. to drop cached data on shared devices. */
+export function onLogout(listener: LogoutListener): () => void {
+  logoutListeners.add(listener);
+  return () => logoutListeners.delete(listener);
 }
 
 export function newIdempotencyKey(): string {

@@ -639,3 +639,103 @@ def test_18_two_owners_demoting_each_other_concurrently_leave_one_owner(seeded):
             .where(Role.code == "owner")
         )
         assert owners == 1
+
+
+# --- CodeRabbit review of PR #1 -----------------------------------------------------------------------
+def test_cr_audit_log_is_scoped_to_the_venue(client, ctx, db):
+    fac_b = Facility(slug="branch-b", name="Branch B", timezone="Asia/Kolkata", currency="INR", country="IN")
+    db.add(fac_b)
+    db.flush()
+    mgr = create_staff(
+        db, actor=None, email="mgr-b@x.in", full_name="Mgr B", password="Staff-Pass-2026!", role_codes=["manager"]
+    )
+    db.flush()
+    db.execute(text("UPDATE user_roles SET facility_id = :f WHERE user_id = :u"), {"f": fac_b.id, "u": mgr.id})
+    db.commit()
+    book(client, customer_token(client), ctx["c1"], ist(2026, 12, 1, 18))  # venue A activity
+    tok_b = staff_token(client, "mgr-b@x.in", "Staff-Pass-2026!")
+    items = client.get(f"{API}/admin/audit-logs", headers=auth(tok_b) | {"X-Facility": "branch-b"}).json()["items"]
+    assert items == []
+    assert client.get(f"{API}/admin/audit-logs", headers=auth(ctx["owner"])).json()["total"] > 0  # global owner
+
+
+def test_cr_venue_manager_cannot_touch_another_venues_staff(client, ctx, db):
+    fac_b = Facility(slug="branch-b", name="Branch B", timezone="Asia/Kolkata", currency="INR", country="IN")
+    db.add(fac_b)
+    db.flush()
+    venue_a = db.scalar(select(Facility).where(Facility.slug == "smash-it-up"))
+    mgr = create_staff(
+        db, actor=None, email="mgr-b@x.in", full_name="Mgr B", password="Staff-Pass-2026!", role_codes=["manager"]
+    )
+    desk = create_staff(
+        db, actor=None, email="desk-a@x.in", full_name="Desk A", password="Staff-Pass-2026!", role_codes=["reception"]
+    )
+    db.flush()
+    db.execute(text("UPDATE user_roles SET facility_id = :f WHERE user_id = :u"), {"f": fac_b.id, "u": mgr.id})
+    db.execute(text("UPDATE user_roles SET facility_id = :f WHERE user_id = :u"), {"f": venue_a.id, "u": desk.id})
+    db.commit()
+    tok_b = staff_token(client, "mgr-b@x.in", "Staff-Pass-2026!")
+    r = client.patch(
+        f"{API}/admin/staff/{desk.id}",
+        headers=auth(tok_b) | {"X-Facility": "branch-b"},
+        json={"password": "Taken-Over-2026!"},
+    )
+    assert r.status_code == 403 and r.json()["error"]["code"] == "outside_scope"
+
+
+def test_cr_part_payment_on_a_lapsed_hold_is_refused(client, ctx, db):
+    data = book(client, customer_token(client), ctx["c1"], ist(2026, 12, 1, 18)).json()
+    bid = data["booking"]["id"]
+    r = client.post(
+        f"{API}/admin/bookings/{bid}/payments", headers=auth(ctx["owner"]), json={"method": "cash", "amount_paise": 100}
+    )
+    assert r.status_code == 200  # live hold: part-payments are fine
+    clock.advance(minutes=12)
+    owner = staff_token(client)
+    r = client.post(
+        f"{API}/admin/bookings/{bid}/payments", headers=auth(owner), json={"method": "cash", "amount_paise": 100}
+    )
+    assert r.status_code == 409 and r.json()["error"]["code"] == "hold_expired"
+
+
+def test_cr_partial_capture_on_a_lapsed_hold_is_refunded(client, ctx, db):
+    data = book(client, customer_token(client), ctx["c1"], ist(2026, 12, 1, 18)).json()
+    bid, order = data["booking"]["id"], data["payment"]["checkout"]["order_id"]
+    r = client.post(  # staff reprice: the old checkout amount no longer covers the total
+        f"{API}/admin/bookings/{bid}/reschedule",
+        headers=auth(ctx["owner"]),
+        json={"start_at": ist(2026, 12, 1, 19).isoformat(), "price_override_paise": 70_000},
+    )
+    assert r.status_code == 200, r.text
+    clock.advance(minutes=12)
+    simulate(client, order)  # the stale checkout is captured anyway
+    b = fresh(db, bid)
+    assert (b.status, b.payment_status) == ("expired", "refunded")
+
+
+def test_cr_booking_key_works_as_a_header(client, ctx, db):
+    token = customer_token(client)
+    data = book(client, token, ctx["c1"], ist(2026, 12, 1, 18)).json()
+    simulate(client, data["payment"]["checkout"]["order_id"])
+    view_url = client.get(f"{API}/me/bookings/{data['booking']['id']}", headers=auth(token)).json()["view_url"]
+    ref, key = view_url.split("/booking/")[1].split("?k=")
+    r = client.get(f"{API}/public/bookings/{ref}", headers={"X-Booking-Key": key})
+    assert r.status_code == 200 and r.json()["reference"] == ref
+    assert client.get(f"{API}/public/bookings/{ref}/qr.svg", headers={"X-Booking-Key": key}).status_code == 200
+    assert client.get(f"{API}/public/bookings/{ref}", headers={"X-Booking-Key": "nope"}).status_code == 404
+
+
+def test_cr_unhandled_errors_keep_the_request_id():
+    from fastapi.testclient import TestClient
+
+    from app.main import create_app
+
+    app = create_app()
+
+    @app.get("/boom")
+    def boom():
+        raise RuntimeError("kaboom")
+
+    r = TestClient(app, raise_server_exceptions=False).get("/boom")
+    assert r.status_code == 500 and r.headers.get("x-request-id")  # was missing before the fix
+    assert r.headers.get("x-content-type-options") == "nosniff"

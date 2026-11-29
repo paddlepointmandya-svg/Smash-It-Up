@@ -7,7 +7,8 @@ from pydantic import BaseModel
 from sqlalchemy import func, select
 
 from app.modules.audit.models import AuditLog
-from app.modules.identity.deps import DbSession, Perm
+from app.modules.identity.deps import CurrentFacility, DbSession, Perm
+from app.modules.identity.service import has_global_permission
 
 router = APIRouter(prefix="/admin", tags=["admin · audit"])
 
@@ -33,7 +34,8 @@ class AuditPage(BaseModel):
 @router.get("/audit-logs", response_model=AuditPage)
 def list_audit_logs(
     db: DbSession,
-    _: Perm("audit.view"),
+    facility: CurrentFacility,
+    principal: Perm("audit.view"),
     entity_type: str | None = None,
     entity_id: str | None = None,
     action: str | None = None,
@@ -41,6 +43,8 @@ def list_audit_logs(
     offset: Annotated[int, Query(ge=0)] = 0,
 ) -> AuditPage:
     stmt = select(AuditLog)
+    if not has_global_permission(db, principal.id, "audit.view"):
+        stmt = stmt.where(AuditLog.facility_id == facility.id)  # venue staff: their venue's records only
     if entity_type:
         stmt = stmt.where(AuditLog.entity_type == entity_type)
     if entity_id:

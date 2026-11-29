@@ -1,9 +1,9 @@
 import { useQuery } from "@tanstack/react-query";
 import { CalendarPlus, Check, Copy, MapPin } from "lucide-react";
-import { useState } from "react";
+import { useEffect, useState } from "react";
 import { Link, useParams, useSearchParams } from "react-router";
 import { Button, Card, CourtGlyph, ErrorNotice, Spinner, StatusPill } from "../design-system";
-import { api } from "../lib/api";
+import { api, apiBlobUrl } from "../lib/api";
 import { durationLabel, formatDayLong, formatPaise, formatRange } from "../lib/format";
 import { downloadIcs } from "../lib/ics";
 import { useFacility } from "../lib/queries";
@@ -18,9 +18,25 @@ export function ConfirmationPage() {
   const [copied, setCopied] = useState(false);
   const booking = useQuery({
     queryKey: ["public-booking", reference, k],
-    queryFn: ({ signal }) => api<Booking>(`/public/bookings/${encodeURIComponent(reference)}?k=${encodeURIComponent(k)}`, { signal }),
+    queryFn: ({ signal }) => api<Booking>(`/public/bookings/${encodeURIComponent(reference)}`, { signal, bookingKey: k }),
     retry: false,
   });
+  const [qrSrc, setQrSrc] = useState<string | null>(null);
+  useEffect(() => {
+    if (!booking.data) return;
+    let url: string | null = null;
+    let cancelled = false;
+    apiBlobUrl(`/public/bookings/${encodeURIComponent(booking.data.reference)}/qr.svg`, undefined, k)
+      .then((u) => {
+        if (cancelled) URL.revokeObjectURL(u);
+        else setQrSrc((url = u));
+      })
+      .catch(() => setQrSrc(null));
+    return () => {
+      cancelled = true;
+      if (url) URL.revokeObjectURL(url);
+    };
+  }, [booking.data, k]);
 
   if (booking.isPending) {
     return (
@@ -31,7 +47,6 @@ export function ConfirmationPage() {
   }
   if (booking.isError) return <ErrorNotice error={booking.error} />;
   const b = booking.data;
-  const qrSrc = `/api/v1/public/bookings/${encodeURIComponent(b.reference)}/qr.svg?k=${encodeURIComponent(k)}`;
   const confirmed = b.status === "confirmed" || b.status === "checked_in";
   const address = facility.data?.address.join(", ");
 
@@ -74,7 +89,13 @@ export function ConfirmationPage() {
         {confirmed ? (
           <>
             <div className="rounded-2xl bg-white p-3">
-              <img src={qrSrc} alt={`Check-in QR for booking ${b.reference}`} width={220} height={220} className="size-56" />
+              {qrSrc ? (
+                <img src={qrSrc} alt={`Check-in QR for booking ${b.reference}`} width={220} height={220} className="size-56" />
+              ) : (
+                <div className="flex size-56 items-center justify-center">
+                  <Spinner />
+                </div>
+              )}
             </div>
             <p className="text-mist">Show this QR at reception when you arrive.</p>
           </>

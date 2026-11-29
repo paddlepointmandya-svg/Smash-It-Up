@@ -67,7 +67,9 @@ rewrites data; destructive migrations need explicit approval.
 
 ## 7. Backups & restore
 - Nightly `pg_dump -Fc` (cron/sidecar) → encrypted off-site object storage; keep 7 daily + 4 weekly + 6 monthly.
-- Quarterly restore drill into a scratch DB; run `pytest` smoke against it.
+- Quarterly restore drill into a scratch DB, checked **read-only** (never run `pytest` there — the suite drops the
+  schema): `pg_restore -d courtos_restore dump.pgc`, then `DATABASE_URL=…/courtos_restore alembic current` (must be head)
+  and spot counts, e.g. `psql courtos_restore -c "select count(*), max(created_at) from bookings"` vs. production.
 - Grow into WAL archiving / PITR when volume justifies it.
 
 ## 8. Operations

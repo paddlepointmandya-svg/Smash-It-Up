@@ -243,7 +243,11 @@ export function RescheduleDialog({ target, onClose }: { target: ActionTarget; on
   const [start, setStart] = useState<string | null>(null);
   const availability = useAdminAvailability(date, duration);
   const courts = availability.data?.courts ?? [];
-  const slots = useMemo(() => courts.find((c) => c.court.id === courtId)?.slots.filter((s) => s.available) ?? [], [courts, courtId]);
+  const stale = availability.isPlaceholderData;
+  const slots = useMemo(
+    () => (stale ? [] : (courts.find((c) => c.court.id === courtId)?.slots.filter((s) => s.available) ?? [])),
+    [courts, courtId, stale],
+  );
   const move = useMutation({
     mutationFn: () =>
       api<AdminBooking>(`/admin/bookings/${target.id}/reschedule`, {

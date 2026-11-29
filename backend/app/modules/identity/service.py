@@ -464,7 +464,7 @@ def _roles_by_code(db: Session, codes: list[str]) -> list[Role]:
     return roles
 
 
-def _has_global_permission(db: Session, user_id: uuid.UUID, code: str) -> bool:
+def has_global_permission(db: Session, user_id: uuid.UUID, code: str) -> bool:
     return bool(
         db.scalar(
             select(
@@ -482,7 +482,7 @@ def _has_global_permission(db: Session, user_id: uuid.UUID, code: str) -> bool:
 
 def _grant_scope(db: Session, actor: Principal | None, facility_id: uuid.UUID | None) -> uuid.UUID | None:
     """Where new role grants apply: everywhere for global staff admins, else only the actor's venue."""
-    if actor is None or _has_global_permission(db, actor.id, "staff.manage"):
+    if actor is None or has_global_permission(db, actor.id, "staff.manage"):
         return None
     if facility_id is None:
         raise Forbidden("Staff changes need a venue context.", code="facility_required")
@@ -564,10 +564,13 @@ def update_staff(
     existing = set(user_role_codes(db, user.id))
     _guard_privileged(actor, existing | set(role_codes or []))
     scope = _grant_scope(db, actor, facility_id)
-    if scope is not None and db.scalar(
-        select(exists().where(UserRole.user_id == user.id, UserRole.facility_id.is_(None)))
-    ):
-        raise Forbidden("This account is managed centrally by an owner.", code="global_account")
+    if scope is not None:
+        grant_venues = set(db.scalars(select(UserRole.facility_id).where(UserRole.user_id == user.id)))
+        if None in grant_venues:
+            raise Forbidden("This account is managed centrally by an owner.", code="global_account")
+        # Passwords and activation are account-wide: only accounts that exist solely at this venue.
+        if grant_venues != {scope}:
+            raise Forbidden("This account belongs to another venue.", code="outside_scope")
     changes: dict[str, object] = {}
     if full_name is not None:
         user.full_name = full_name.strip()

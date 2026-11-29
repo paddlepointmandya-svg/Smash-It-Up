@@ -7,7 +7,7 @@ Repo: `paddlepointmandya-svg/smash-it-up` (public — never commit secrets). Wor
 - ✅ Phase 0 docs · ✅ Phase 1 foundation · ✅ Phase 2 booking engine · ✅ Phase 3 backend + frontend (QR booking,
   reception essentials) · ✅ independent review fixed (ADR-019..022; `tests/test_review_regressions.py`)
 - ⏭ Phase 4: Razorpay adapter (test mode), POS, receipts PDF, cash drawer (reconciles against settled refunds)
-- ⏳ CodeRabbit PR review + push: blocked until the Claude GitHub App is installed for the org
+- ✅ Pushed; PR #1 open. CodeRabbit review: 12 findings fixed (see test_review_regressions.py `test_cr_*`)
 - Roadmap: `docs/IMPLEMENTATION_ROADMAP.md` · Decisions: `docs/DECISION_LOG.md`
 
 ## Commands
@@ -73,7 +73,7 @@ Open 05:00–23:00 every day · bookings 60/90/120 min (minimum 1 h) · cancel �
 - `dev_routes_enabled` / OTP echo only for `APP_ENV` development|test; staging is guarded like production (secrets).
 
 ## Approval required (from the owner) before
-Publishing/pushing (push currently blocked until the Claude GitHub App is installed), new remotes, deploys, paid
+Publishing/pushing (approved for this repo), new remotes, deploys, paid
 services, live payment keys, real customer notifications, production DB changes, destructive SQL, licence changes.
 Dev uses mock payments + console notifier only.
 

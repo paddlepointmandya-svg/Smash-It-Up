@@ -97,8 +97,13 @@ def _signed_booking(db: DbSession, reference: str, k: str | None) -> Booking:
 
 
 @public_router.get("/bookings/{reference}", response_model=BookingOut)
-def view_booking(reference: str, db: DbSession, k: str | None = None) -> BookingOut:
-    booking = _signed_booking(db, reference, k)
+def view_booking(
+    reference: str,
+    db: DbSession,
+    k: str | None = None,
+    x_booking_key: Annotated[str | None, Header()] = None,
+) -> BookingOut:
+    booking = _signed_booking(db, reference, x_booking_key or k)
     facility = db.get(facilities.Facility, booking.facility_id)
     presenter = BookingPresenter(db, facility, get_booking_policy(db, facility.id))  # type: ignore[arg-type]
     out = presenter.customer(booking)
@@ -106,8 +111,13 @@ def view_booking(reference: str, db: DbSession, k: str | None = None) -> Booking
 
 
 @public_router.get("/bookings/{reference}/qr.svg")
-def booking_qr(reference: str, db: DbSession, k: str | None = None) -> Response:
-    booking = _signed_booking(db, reference, k)
+def booking_qr(
+    reference: str,
+    db: DbSession,
+    k: str | None = None,
+    x_booking_key: Annotated[str | None, Header()] = None,
+) -> Response:
+    booking = _signed_booking(db, reference, x_booking_key or k)
     return Response(
         qr_service.render(qr_service.booking_url(booking), "svg", 8),
         media_type="image/svg+xml",
