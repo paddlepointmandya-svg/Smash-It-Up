@@ -67,7 +67,8 @@ Phase 4–6 add `pos`, `inventory`, `rentals` and `memberships` using the same p
    on `bookings`, where `time_range = tstzrange(start_at, end_at, '[)')` (a generated column). Adjacent slots (10:00–11:00 and 11:00–12:00) don't overlap; any true overlap is rejected by PostgreSQL even if application code has a bug.
 2. **Per-court serialisation:** every write that changes court occupancy (create, reschedule, re-confirm, maintenance block) first takes `SELECT … FROM courts WHERE id = :id FOR NO KEY UPDATE`. That makes cross-table rules (maintenance blocks, operating hours, stale-hold expiry) race-free. The cost is negligible at this scale and it is per court, not global.
 3. **Holds are bookings** with `status='held'` and `hold_expires_at`. Availability treats expired holds as free immediately (lazy expiry); a creator expires overlapping stale holds inside its own transaction before inserting; a sweeper (CLI now, Celery beat in Phase 7) tidies the rest.
-4. **Payments confirm bookings only through verified provider events** (signed webhooks). The client's "success" page only polls.
+4. **Payments confirm bookings only through verified provider events** (signed webhooks) or an authorised counter payment. The client's "success" page only polls. A hold that lapsed before its money arrived is re-validated (court active, start in the future, no block, exclusion constraint) or refunded.
+4a. **One global lock order** — court → booking → sale → payment → refund — on every path (counter payments, webhooks, refunds, reschedules), with fresh re-reads under each lock; deadlock-free by construction (ADR-019).
 5. **Idempotency keys** on booking creation and payment collection; unique `(provider, event_id)` for webhooks.
 
 ## 4. Request lifecycle
@@ -126,7 +127,7 @@ Single small VPS (2 vCPU / 4 GB) in an Indian region is enough for years at this
 
 ## 7. Configuration & environments
 
-`pydantic-settings` reads env vars (see `.env.example`). Environments: `development` (mock payments, console notifier, OTP echo allowed), `test`, `staging` (provider test keys), `production` (startup refuses mock payments, OTP echo, default secrets or insecure cookies).
+`pydantic-settings` reads env vars (see `.env.example`). Environments: `development` and `test` (mock gateway routes, console notifier, OTP echo allowed); `staging` and `production` are *deployed*: startup refuses default/weak/shared secrets, OTP echo, insecure cookies and `DEBUG`, and the mock gateway routes do not exist (ADR-022). Production additionally refuses the mock payment provider, the console notifier and `ALLOWED_HOSTS=*`.
 
 ## 8. Cross-cutting
 
