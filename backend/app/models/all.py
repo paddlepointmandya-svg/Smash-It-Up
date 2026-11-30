@@ -2,6 +2,7 @@
 
 from app.models.base import Base
 from app.modules.audit import models as audit_models  # noqa: F401
+from app.modules.booking_requests import models as booking_request_models  # noqa: F401
 from app.modules.bookings import models as booking_models  # noqa: F401
 from app.modules.commerce import models as commerce_models  # noqa: F401
 from app.modules.customers import models as customer_models  # noqa: F401

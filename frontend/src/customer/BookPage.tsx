@@ -17,8 +17,15 @@ import {
 import { useAvailability, useFacility } from "../lib/queries";
 import { saveSelection } from "../lib/selection";
 import { REASON_LABEL, groupByPeriod, mergeSlots, pickOption } from "../lib/slots";
+import { RequestBooking } from "./RequestBooking";
 
+/** Until online payment is live the player page is the simple request form (day, time dropdown, name + mobile). */
 export function BookPage() {
+  const facility = useFacility();
+  return facility.data?.online_booking_enabled === false ? <RequestBooking /> : <OnlineBooking />;
+}
+
+function OnlineBooking() {
   const { courtSlug } = useParams();
   const [params] = useSearchParams();
   const qr = params.get("qr");
