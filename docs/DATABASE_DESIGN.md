@@ -137,6 +137,9 @@ Booking QR codes are **not stored**: they encode `/booking/{reference}?k={HMAC(b
 
 **rentals** — `id`, `facility_id`, `asset_id`, `sale_id`, `customer_id`, `booking_id`, `renter_name`, `status` (`out`|`returned`|`lost`), `fee_paise`, `extra_charge_paise`, `deposit_paise`, `deposit_status` (`none`|`held`|`returned`|`kept`; CHECK `deposit_paise = 0` ⇔ `none`), `deposit_method`, `out_at`, `due_at`, `returned_at` (required once closed), `return_note`, `out_by_user_id`, `returned_by_user_id`, timestamps. Partial UNIQUE (`asset_id`) WHERE `status = 'out'`: one open rental per item.
 
+### 3.7 Booking requests (migration 0006; ADR-025)
+**booking_requests** — `id`, `facility_id`, `reference` (unique, `REQ-…`), `customer_id`, `name`, `phone_e164`, `court_id` (NULL = any court), `start_at`/`end_at`, `duration_minutes`, `quoted_price_paise`, `note`, `source` (`online`|`qr`), `status` (`new`|`contacted`|`booked`|`declined`), `staff_note`, `booking_id` (set when booked), `handled_by_user_id`, `handled_at`, `ip`. CHECKs: `end_at > start_at`; `status <> 'booked' OR booking_id IS NOT NULL`. Indexes on (facility, status, created) and (phone, created) for the inbox and the rate limits. A request never occupies a court; the exclusion constraint only ever sees the booking created by "Book it".
+
 ## 4. Planned tables (Phases 4–7)
 
 | Phase | Tables | Key integrity rules |

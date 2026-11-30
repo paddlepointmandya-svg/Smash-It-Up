@@ -82,3 +82,12 @@ Format: context → decision → consequences. Newest last. Status: Accepted unl
 Reception sells, rents, takes equipment back and reports damage. Repairs, restringing, retiring and stock changes need `inventory.manage`.
 
 **Not in this phase:** suppliers and purchase orders (receiving stock records the bill number and unit cost instead), weighted-average costing (last purchase cost is used), and the cash drawer (Phase 4). **Consequences:** stock and equipment are auditable to the unit; no oversell or double rental under concurrency (tested with threads).
+
+### ADR-025 — Booking requests while online payment is off: request → call back → "Book it"
+- **Why:** until Razorpay is live, players can't pay online. The player page must still feel smooth: pick a day, pick a free time from a dropdown, leave name + mobile (or just call / WhatsApp the desk). Staff confirm by phone; phone and offline orders are still booked through Walk-in.
+- **A request never holds a court.** It is a row in `booking_requests` (`new` → `contacted` → `booked` | `declined`), so spam or no-shows can never block real bookings. The asked time must be free *when requested* (same availability engine as the booking page: hours, prices, blocks) and is re-checked by the booking engine when staff press **Book it**.
+- **Book it** calls `workflows.staff_booking` (source `phone`, pay later) under the normal lock order (court → booking → …), in a savepoint per court; an "any court" request falls through to the next court if the first is taken. The request is locked `FOR UPDATE` first and marked `booked` with the booking id in the same transaction; `booked` requires a booking (CHECK).
+- **Abuse limits** (public, unauthenticated): max 3 open and 6 per day per phone (serialised with an advisory lock on the phone), 10 per IP per hour → `429 too_many_requests`.
+- **Contact:** the page uses the venue phone from Settings, falling back to 8904534545 (`DESK_PHONE`). Call = `tel:`, WhatsApp = `wa.me` with the chosen slot pre-filled.
+- When `ONLINE_BOOKING_ENABLED` turns on, `/book` returns to the pay-online flow; requests stay available as an inbox for phone orders.
+
