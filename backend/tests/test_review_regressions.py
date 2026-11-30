@@ -610,10 +610,23 @@ def test_17_staging_refuses_dev_conveniences_and_default_secrets():
         "link_signing_secret": "l" * 40,
         "mock_webhook_secret": "m" * 40,
     }
-    s = Settings(app_env="staging", otp_dev_echo=False, cookie_secure=True, _env_file=None, **strong)
+    s = Settings(
+        app_env="staging",
+        otp_dev_echo=False,
+        cookie_secure=True,
+        online_booking_enabled=False,
+        _env_file=None,
+        **strong,
+    )
     assert not s.dev_routes_enabled and not s.otp_echo_enabled
     with pytest.raises(ValidationError):  # mock webhooks signed with a weak secret would be free bookings
-        Settings(app_env="staging", cookie_secure=True, _env_file=None, **(strong | {"mock_webhook_secret": "x"}))
+        Settings(
+            app_env="staging",
+            cookie_secure=True,
+            online_booking_enabled=False,
+            _env_file=None,
+            **(strong | {"mock_webhook_secret": "x"}),
+        )
 
 
 def test_18_two_owners_demoting_each_other_concurrently_leave_one_owner(seeded):

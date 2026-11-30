@@ -17,7 +17,7 @@ from pathlib import Path
 import pytest
 from alembic.config import Config
 from fastapi.testclient import TestClient
-from sqlalchemy import text
+from sqlalchemy import select, text
 from sqlalchemy.orm import Session
 
 from alembic import command
@@ -80,12 +80,43 @@ def client() -> Iterator[TestClient]:
 
 
 @pytest.fixture
-def seeded(db: Session):
+def seeded_venue(db: Session):
+    """The venue exactly as shipped (flat ₹400/h)."""
     from app.seed import seed_base
 
     result = seed_base(db, owner_email=OWNER_EMAIL, owner_password=OWNER_PASSWORD)
     db.commit()
     return result
+
+
+@pytest.fixture
+def seeded(seeded_venue, db: Session):
+    """Shipped venue + a varied price table (Mon–Fri off-peak ₹400 until 17:00, peak ₹600 after, weekends ₹600)
+    so repricing, adjustments and refunds are exercised with different rates. The owner sets these in Admin."""
+    from sqlalchemy import delete
+
+    from app.modules.facilities.models import Facility, PricingRule
+    from app.seed_venue import CLOSE_MINUTE, OPEN_MINUTE, WEEKDAYS, WEEKEND
+
+    facility = db.scalar(select(Facility).where(Facility.slug == "smash-it-up"))
+    db.execute(delete(PricingRule).where(PricingRule.facility_id == facility.id))
+    for name, days, start, end, rate in (
+        ("Off-peak", WEEKDAYS, OPEN_MINUTE, 17 * 60, 40_000),
+        ("Peak", WEEKDAYS, 17 * 60, CLOSE_MINUTE, 60_000),
+        ("Weekend", WEEKEND, OPEN_MINUTE, CLOSE_MINUTE, 60_000),
+    ):
+        db.add(
+            PricingRule(
+                facility_id=facility.id,
+                name=name,
+                days_of_week=days,
+                start_minute=start,
+                end_minute=end,
+                rate_per_hour_paise=rate,
+            )
+        )
+    db.commit()
+    return seeded_venue
 
 
 # --- helpers -----------------------------------------------------------------------------------------

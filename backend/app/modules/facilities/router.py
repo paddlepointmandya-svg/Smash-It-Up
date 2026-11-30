@@ -5,6 +5,7 @@ from datetime import datetime
 from typing import Annotated
 
 from fastapi import APIRouter, Query
+from pydantic import BaseModel, Field
 
 from app.core.timeutil import zone
 from app.modules.bookings.presenters import local
@@ -219,3 +220,58 @@ def put_policy(
     )
     db.commit()
     return policy
+
+
+# --- venue details --------------------------------------------------------------------------------------
+class VenueDetails(BaseModel):
+    name: str = Field(min_length=2, max_length=120)
+    legal_name: str | None = Field(default=None, max_length=200)
+    phone: str | None = Field(default=None, max_length=20)
+    email: str | None = Field(default=None, max_length=254)
+    address_line1: str | None = Field(default=None, max_length=200)
+    address_line2: str | None = Field(default=None, max_length=200)
+    city: str | None = Field(default=None, max_length=80)
+    state: str | None = Field(default=None, max_length=80)
+    postal_code: str | None = Field(default=None, max_length=12)
+    latitude: float | None = Field(default=None, ge=-90, le=90)
+    longitude: float | None = Field(default=None, ge=-180, le=180)
+    gstin: str | None = Field(default=None, max_length=15)
+
+
+_VENUE_FIELDS = tuple(VenueDetails.model_fields)
+
+
+@router.get("/settings/venue", response_model=VenueDetails)
+def get_venue(facility: CurrentFacility, _: Perm("bookings.view")) -> VenueDetails:
+    return VenueDetails.model_validate({f: getattr(facility, f) for f in _VENUE_FIELDS})
+
+
+@router.put("/settings/venue", response_model=VenueDetails)
+def put_venue(
+    body: VenueDetails, db: DbSession, facility: CurrentFacility, principal: Perm("settings.manage")
+) -> VenueDetails:
+    """Name, contact (shown to players: "Call to book"), address (maps link) and GSTIN."""
+    from app.modules.audit.service import record as audit
+    from app.modules.customers.service import normalize_phone
+
+    data = body.model_dump()
+    for key, value in data.items():
+        data[key] = value.strip() or None if isinstance(value, str) else value
+    if data["phone"]:
+        data["phone"] = normalize_phone(data["phone"])
+    data["name"] = data["name"] or facility.name
+    before = {f: str(getattr(facility, f)) if getattr(facility, f) is not None else None for f in _VENUE_FIELDS}
+    for key, value in data.items():
+        setattr(facility, key, value)
+    db.flush()
+    audit(
+        db,
+        action="settings.venue_updated",
+        entity_type="facility",
+        entity_id=facility.id,
+        actor=principal.actor,
+        facility_id=facility.id,
+        details={"before": before, "after": {k: str(v) if v is not None else None for k, v in data.items()}},
+    )
+    db.commit()
+    return VenueDetails.model_validate({f: getattr(facility, f) for f in _VENUE_FIELDS})

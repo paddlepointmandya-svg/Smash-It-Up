@@ -7,7 +7,7 @@ Repo: `paddlepointmandya-svg/smash-it-up` (public — never commit secrets). Wor
 - ✅ Phase 0 docs · ✅ Phase 1 foundation · ✅ Phase 2 booking engine · ✅ Phase 3 backend + frontend (QR booking,
   reception essentials) · ✅ independent review fixed (ADR-019..022; `tests/test_review_regressions.py`)
 - ⏭ Phase 4: Razorpay adapter (test mode), POS, receipts PDF, cash drawer (reconciles against settled refunds)
-- ✅ Pushed; PR #1 open. CodeRabbit review: 12 findings fixed (see test_review_regressions.py `test_cr_*`)
+- ✅ Pushed; PR #1. CodeRabbit: 12 findings fixed. Go-live path: Render free + Neon free (`render.yaml`, root `Dockerfile`, DEPLOYMENT_GUIDE §0); online self-booking off until Razorpay
 - Roadmap: `docs/IMPLEMENTATION_ROADMAP.md` · Decisions: `docs/DECISION_LOG.md`
 
 ## Commands
@@ -43,7 +43,7 @@ the suite drops/recreates the `public` schema of that DB and migrates from empty
 
 ## Smash It Up business rules (owner-confirmed 2026-11-29; `app/seed_venue.py`, `tests/test_business_rules.py`)
 Open 05:00–23:00 every day · bookings 60/90/120 min (minimum 1 h) · cancel ≥ 24 h before start → 60% refund, later
-→ no refund but players may still cancel until the start · online reschedule closes at 24 h · prices still placeholders.
+→ no refund but players may still cancel until the start · online reschedule closes at 24 h · ₹400/h flat (admin-editable).
 
 ## Booking invariants (do not weaken)
 1. `ex_bookings_court_no_overlap`: EXCLUDE (court_id =, time_range &&) WHERE status IN (held, confirmed, checked_in).

@@ -127,3 +127,23 @@ def test_unconfirmed_hold_cancels_without_any_charge(client, ctx):
     assert mine["can_cancel"] and mine["refund_if_cancelled_paise"] == 0
     r = client.post(f"{API}/me/bookings/{data['booking']['id']}/cancel", headers=auth(token), json={})
     assert r.status_code == 200 and r.json()["status"] == "cancelled" and r.json()["paid_paise"] == 0
+
+
+def test_shipped_price_is_400_per_hour_every_day_and_admin_can_change_it(client, seeded_venue):
+    clock.freeze(NOW)
+    owner = staff_token(client)
+    rules = client.get(f"{API}/admin/pricing-rules", headers=auth(owner)).json()
+    assert [(r["name"], r["rate_per_hour_paise"], r["start_minute"], r["end_minute"]) for r in rules] == [
+        ("Standard", 40_000, 5 * 60, 23 * 60)
+    ]
+    assert sorted(rules[0]["days_of_week"]) == [0, 1, 2, 3, 4, 5, 6]
+    r = client.patch(
+        f"{API}/admin/pricing-rules/{rules[0]['id']}", headers=auth(owner), json={"rate_per_hour_paise": 45_000}
+    )
+    assert r.status_code == 200, r.text
+    court = client.get(f"{API}/admin/courts", headers=auth(owner)).json()[0]["id"]
+    slots = client.get(
+        f"{API}/public/facilities/smash-it-up/availability",
+        params={"date": "2026-12-05", "duration_minutes": 60, "court_id": court},
+    ).json()["courts"][0]["slots"]
+    assert {s["price_paise"] for s in slots} == {45_000}

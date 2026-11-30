@@ -2,6 +2,30 @@
 
 > Nothing has been deployed. Any deployment, paid service or live credential needs the owner's explicit approval.
 
+## 0. Free hosting: Render (app) + Neon (database) — current go-live path
+
+One container serves the API **and** the web app (root `Dockerfile`, `render.yaml`); data lives in Neon.
+All accounts: **paddlepoint.mandya@gmail.com**. No card needed.
+
+1. **Neon** (neon.com → sign up with Google) → New project `smash-it-up`, region *AWS Asia Pacific (Singapore)*,
+   Postgres 16 → copy the connection string (`postgresql://…?sslmode=require`).
+2. **Render** (render.com → sign up with GitHub as `paddlepointmandya-svg`) → **New → Blueprint** → repo
+   `Smash-It-Up` → it reads `render.yaml` → fill `DATABASE_URL` (Neon string), `BOOTSTRAP_OWNER_EMAIL`,
+   `BOOTSTRAP_OWNER_PASSWORD` (12+ chars) → **Apply**. First deploy ≈ 5–8 min; app at `https://smash-it-up.onrender.com`
+   (or the name Render assigns). Migrations, venue seed and the owner account run automatically.
+3. Sign in at `/admin` → **Settings → Venue details** (phone, address) → change the price under **Pricing** any time.
+   Then delete `BOOTSTRAP_OWNER_PASSWORD` in Render → Environment.
+4. **Keep it awake** (Render free sleeps after 15 min idle, ~1 min wake): UptimeRobot or cron-job.org (free) → HTTP
+   check of `https://<app>.onrender.com/api/v1/health` every 5 min. This endpoint never touches the database, so Neon's
+   free compute still scales to zero when the venue is quiet. One always-on service fits Render's 750 free hours/month.
+5. Print the court QR codes from **Admin → QR codes** only after the final domain is set (they encode the URL).
+
+Limits to know: Render free may restart the service at any time (requests retry fine; nothing is stored on disk);
+Neon free = 1 GB storage and 100 compute-hours/month per project (ample for two courts; the in-process sweeper runs every
+30 min). Online self-booking stays off (`ONLINE_BOOKING_ENABLED=false`) until Razorpay is connected — players see live
+availability and "Call to book"; reception books and takes cash/UPI. Custom domain later: Render → Settings → Custom
+Domains, then set `PUBLIC_BASE_URL` to it.
+
 ## 1. Environments
 
 | `APP_ENV` | Payments | OTP delivery | Notes |

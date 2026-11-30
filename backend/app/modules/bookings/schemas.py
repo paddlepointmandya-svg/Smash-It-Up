@@ -267,6 +267,7 @@ class FacilityPublicOut(BaseModel):
     maps_url: str | None
     courts: list[CourtRef]
     policy: PublicPolicyOut
+    online_booking_enabled: bool = True  # false: show availability, book via reception
 
 
 class QrResolveOut(BaseModel):

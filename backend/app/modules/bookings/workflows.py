@@ -17,6 +17,7 @@ from sqlalchemy import select
 from sqlalchemy.orm import Session
 
 from app.core import clock
+from app.core.config import get_settings
 from app.core.errors import Conflict, Forbidden, NotFound, Unauthorized
 from app.core.money import percent_of
 from app.core.timeutil import zone
@@ -154,6 +155,10 @@ def customer_booking(
     qr_code: str | None = None,
     customer_note: str | None = None,
 ) -> CheckoutStart:
+    if not get_settings().online_booking_enabled:
+        raise Conflict(
+            "Online booking opens soon. Please call or visit reception to book.", code="online_booking_disabled"
+        )
     customer = db.get(Customer, principal.id)
     if customer is None:
         raise Unauthorized(code="session_invalid")

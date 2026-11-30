@@ -9,7 +9,7 @@ from __future__ import annotations
 from functools import lru_cache
 from typing import Literal
 
-from pydantic import model_validator
+from pydantic import field_validator, model_validator
 from pydantic_settings import BaseSettings, SettingsConfigDict
 
 INSECURE_DEFAULT_SECRET = "dev-only-insecure-secret-change-me"  # noqa: S105 — sentinel, rejected in production
@@ -30,6 +30,13 @@ class Settings(BaseSettings):
     db_pool_size: int = 10
     db_max_overflow: int = 10
     db_echo: bool = False
+
+    # --- Single-service hosting (e.g. Render free + Neon) ---
+    static_dir: str | None = None  # built web app to serve from the API process (same origin, no nginx)
+    sweeper_interval_minutes: int = 0  # >0: run the hold/no-show sweeper in-process every N minutes
+    # Customer self-booking needs a real payment provider in deployed environments; until then customers see
+    # availability and book through reception.
+    online_booking_enabled: bool = True
 
     # --- HTTP ---
     public_base_url: str = "http://localhost:5173"  # SPA origin used in QR codes and links
@@ -91,6 +98,15 @@ class Settings(BaseSettings):
     def otp_echo_enabled(self) -> bool:
         return self.otp_dev_echo and self.app_env in ("development", "test")
 
+    @field_validator("database_url")
+    @classmethod
+    def _sqlalchemy_url(cls, value: str) -> str:
+        """Accept provider URLs (Neon/Render give postgres:// or postgresql://) and pin the psycopg 3 driver."""
+        for prefix in ("postgres://", "postgresql://"):
+            if value.startswith(prefix):
+                return "postgresql+psycopg://" + value[len(prefix) :]
+        return value
+
     @model_validator(mode="after")
     def _guard_deployed(self) -> Settings:
         if not self.is_deployed:
@@ -107,6 +123,8 @@ class Settings(BaseSettings):
             problems.append(f"{', '.join(n.upper() for n in secrets)} must all differ")
         if self.otp_dev_echo:
             problems.append("OTP_DEV_ECHO must be false")
+        if self.online_booking_enabled and self.payment_provider == "mock":
+            problems.append("ONLINE_BOOKING_ENABLED needs a real payment provider (set it to false until Razorpay)")
         if self.debug:
             problems.append("DEBUG must be false")
         if not self.cookie_secure:
