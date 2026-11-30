@@ -7,6 +7,7 @@ from app.modules.commerce import models as commerce_models  # noqa: F401
 from app.modules.customers import models as customer_models  # noqa: F401
 from app.modules.facilities import models as facility_models  # noqa: F401
 from app.modules.identity import models as identity_models  # noqa: F401
+from app.modules.inventory import models as inventory_models  # noqa: F401
 from app.modules.qr import models as qr_models  # noqa: F401
 
 __all__ = ["Base"]

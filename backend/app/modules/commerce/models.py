@@ -79,6 +79,7 @@ class SaleItem(UUIDPk, Base):
     sale_id: Mapped[uuid.UUID] = mapped_column(ForeignKey("sales.id", ondelete="CASCADE"), index=True)
     kind: Mapped[str] = mapped_column(String(24))
     booking_id: Mapped[uuid.UUID | None] = mapped_column(ForeignKey("bookings.id", ondelete="SET NULL"), index=True)
+    product_id: Mapped[uuid.UUID | None] = mapped_column(ForeignKey("products.id", ondelete="RESTRICT"), index=True)
     description: Mapped[str] = mapped_column(String(200))
     quantity: Mapped[int] = mapped_column(Integer, default=1, server_default=text("1"))
     unit_price_paise: Mapped[int] = mapped_column(BigInteger)

@@ -13,6 +13,7 @@ def extra_routers() -> list[APIRouter]:
     from app.modules.commerce.router import router as payments
     from app.modules.customers.router import router as admin_customers
     from app.modules.facilities.router import router as admin_venue
+    from app.modules.inventory.router import router as admin_inventory
     from app.modules.qr.router import router as admin_qr
 
     routers = [
@@ -23,6 +24,7 @@ def extra_routers() -> list[APIRouter]:
         admin_venue,
         admin_customers,
         admin_qr,
+        admin_inventory,
         payments,
     ]
     if get_settings().dev_routes_enabled:

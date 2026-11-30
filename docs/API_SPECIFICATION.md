@@ -25,6 +25,7 @@ Base URL: `/api/v1` · JSON only · interactive schema at `/api/docs` (OpenAPI 3
 | Booking conflicts | `slot_unavailable` 409 (details.reason booked/blocked) · `hold_limit_reached` 409 · `hold_expired` 409 (also on a counter payment for a lapsed hold whose slot is gone — nothing is recorded) · `invalid_state_transition` 409 (e.g. check-out of a booking that is not checked in) · `change_window_closed` 409 · `price_change_requires_staff` 409 · `checkin_window_closed` 409 · `payment_required` 409 · `too_early_for_no_show` 409 · `reschedule_not_allowed` 403 |
 | Venue | `block_conflicts_with_bookings` 409 (details.bookings) · `block_overlaps_block` 409 · `overlapping_hours` 422 · `court_exists` 409 · `qr_inactive` 404 |
 | Money | `nothing_to_pay` 409 · `overpayment` 422 · `refund_not_found` 404 · `refund_not_settleable` 409 · `invalid_signature` 400 · webhook `detail`: `amount_mismatch` / `unknown_order` (event stored, 200); transient `concurrent_update` is retried internally (3×), never stored as a rejection |
+| Inventory | `product_not_found` / `asset_not_found` / `rental_not_found` / `sale_not_found` 404 · `sku_taken` / `asset_code_taken` 409 · `insufficient_stock` 409 (details.in_stock) · `product_inactive` / `stock_not_tracked` / `stock_not_zero` 409 · `return_exceeds_sale` 409 (details.returnable) · `refund_method_required` 422 · `asset_unavailable` / `asset_not_for_rent` / `asset_rented` / `invalid_asset_transition` / `rental_closed` 409 · `deposit_method_required` 422 · `sale_void` 409 |
 | Idempotency | `idempotency_conflict` 409 · `request_in_progress` 409 |
 
 ## 2. Health
@@ -96,6 +97,16 @@ Base URL: `/api/v1` · JSON only · interactive schema at `/api/docs` (OpenAPI 3
 | GET/PUT | `/admin/settings/booking-policy` | settings.manage (GET: bookings.view) |
 | GET | `/admin/qr-codes`, POST `/admin/qr-codes/ensure`, GET `/admin/qr-codes/{id}/image?format=svg\|png&scale=`, POST `/admin/qr-codes/{id}/rotate` | qr.manage |
 | GET/POST | `/admin/staff`, PATCH `/admin/staff/{id}`; GET `/admin/roles` | staff.manage (from a global role → global grants; from a venue role → grants at that venue only, and no edits to centrally managed accounts). Password changes sign the user out everywhere |
+| GET/POST | `/admin/products?include_inactive=`, PATCH `/admin/products/{id}` | inventory.view / inventory.manage — POST takes `opening_qty` |
+| POST | `/admin/products/{id}/receive` `{quantity, unit_cost_paise?, note?}` · `/count` `{counted, reason?}` · `/write-off` `{quantity, reason}` | inventory.manage — every change writes a stock movement |
+| GET | `/admin/stock-movements?product_id=&limit=` | inventory.view |
+| GET | `/admin/inventory/summary?day=` | inventory.view — today's shop/rental sales, low stock, stock value at cost, equipment counts by kind × status, damaged this month, repair cost this month, write-offs this month |
+| GET/POST | `/admin/pos/sales?day=&unpaid=` | pos.sell (+ payments.collect when `payment_method` is set; `null` = pay later). Idempotency-Key supported |
+| POST | `/admin/pos/sales/{id}/payments` | payments.collect |
+| POST | `/admin/pos/sales/{id}/returns` `{lines, refund_method?, reason}` | pos.sell + payments.refund — restocks, reduces the bill, refunds what was paid on the spot |
+| GET/POST | `/admin/rental-assets?include_retired=`, PATCH `/admin/rental-assets/{id}`, POST `/admin/rental-assets/bulk` `{prefix, start, count, …}` | rentals.manage / inventory.manage |
+| POST | `/admin/rental-assets/{id}/actions` `{action: damaged\|sent_for_repair\|repaired\|restrung\|retired\|back_in_service\|note, note?, cost_paise?}`; GET `/admin/rental-assets/{id}/history` | rentals.manage (only `damaged`/`note` without inventory.manage) |
+| GET/POST | `/admin/rentals?open_only=`, POST `/admin/rentals/{id}/return` `{condition: ok\|damaged\|lost, extra_charge_paise, note?, payment_method?}` | rentals.manage (+ payments.collect to take money). Charges come out of the deposit first |
 | GET | `/admin/audit-logs?entity_type=&entity_id=` | audit.view |
 | POST | `/admin/maintenance/expire-holds` | settings.manage (also a CLI command) |
 

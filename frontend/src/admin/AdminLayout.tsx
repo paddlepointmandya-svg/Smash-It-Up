@@ -1,9 +1,24 @@
 import { useQueryClient } from "@tanstack/react-query";
 import { clsx } from "clsx";
-import { CalendarDays, LayoutDashboard, LogOut, QrCode, ScanLine, Settings, Tags, UserPlus, Users, Wrench } from "lucide-react";
+import {
+  CalendarDays,
+  LayoutDashboard,
+  LogOut,
+  Package,
+  QrCode,
+  ScanLine,
+  Settings,
+  ShoppingCart,
+  Tags,
+  UserPlus,
+  Users,
+  Warehouse,
+  Wrench,
+} from "lucide-react";
 import type { ComponentType } from "react";
 import { Navigate, NavLink, Outlet, useLocation } from "react-router";
 import { Logo, Spinner } from "../design-system";
+import { NewVersionBanner } from "./NewVersionBanner";
 import { can, logout } from "../lib/api";
 import { useEnsureSession } from "../lib/session";
 
@@ -20,6 +35,9 @@ export const ADMIN_NAV: NavItem[] = [
   { to: "/admin/walk-in", label: "Walk-in", icon: UserPlus, permission: "bookings.create" },
   { to: "/admin/bookings", label: "Bookings", icon: CalendarDays, permission: "bookings.view" },
   { to: "/admin/check-in", label: "Check-in", icon: ScanLine, permission: "bookings.checkin" },
+  { to: "/admin/shop", label: "Shop", icon: ShoppingCart, permission: "pos.sell" },
+  { to: "/admin/equipment", label: "Equipment", icon: Warehouse, permission: "rentals.manage" },
+  { to: "/admin/stock", label: "Stock", icon: Package, permission: "inventory.view" },
   { to: "/admin/qr", label: "QR codes", icon: QrCode, permission: "qr.manage" },
   { to: "/admin/courts", label: "Courts", icon: Wrench, permission: "bookings.view" },
   { to: "/admin/pricing", label: "Pricing", icon: Tags, permission: "bookings.view" },
@@ -106,8 +124,11 @@ export function AdminLayout() {
           </button>
         </div>
       </aside>
-      <main className="min-w-0 px-4 py-5 lg:px-8 lg:py-7">
-        <Outlet />
+      <main className="flex min-w-0 flex-col gap-4 px-4 py-5 lg:px-8 lg:py-7">
+        <NewVersionBanner />
+        <div className="min-w-0">
+          <Outlet />
+        </div>
       </main>
     </div>
   );
