@@ -21,10 +21,10 @@ function asTarget(e: BoardEntry, court: CourtBoard["court"]): ActionTarget {
   return { ...e, id: e.booking_id, court: { id: court.id, name: court.name } };
 }
 
-/** Day strip from 6 AM to 11 PM with each booking drawn to scale. */
+/** Day strip from 5 AM to 11 PM with each booking drawn to scale. */
 function DayStrip({ entries, nowIso }: { entries: BoardEntry[]; nowIso: string }) {
-  const startMin = 6 * 60;
-  const span = 17 * 60;
+  const startMin = 5 * 60;
+  const span = 18 * 60;
   const pos = (iso: string) => Math.min(100, Math.max(0, ((minuteOfDayIST(iso) - startMin) / span) * 100));
   return (
     <div className="relative h-8 overflow-hidden rounded-lg border border-line bg-night" aria-hidden>

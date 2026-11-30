@@ -96,3 +96,5 @@ The hold expired at 18:10 and the payment was captured at 18:11:
 
 ### F10 — Staff login & roles
 Email + password → access token (15 min) + refresh cookie (12 h staff). Five failed attempts lock the account for 15 minutes; while locked, sign-in answers exactly like a wrong password. A password change signs the person out everywhere. The menu shows only modules the role can use; the backend enforces the same permissions.
+
+Admin → Staff (owner/`staff.manage`): add a person (name, email login, temporary password, one role in plain words: Reception / Manager / Inventory / Owner), change their role, reset their password (signs them out), or switch their login off (history kept). You cannot edit your own account there.

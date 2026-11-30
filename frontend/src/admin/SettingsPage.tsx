@@ -34,7 +34,8 @@ export function SettingsPage() {
 
   return (
     <div className="flex max-w-3xl flex-col gap-5">
-      <h1 className="display text-5xl">Booking rules</h1>
+      <h1 className="display text-5xl">Settings</h1>
+      <h2 className="text-xl font-semibold">Booking rules</h2>
       <Card className="flex flex-col gap-5 p-5">
         <fieldset>
           <legend className="mb-2 text-sm font-semibold text-mist">Session lengths players can book</legend>
@@ -63,11 +64,20 @@ export function SettingsPage() {
         <div className="grid gap-4 sm:grid-cols-2">
           <Field label="Hold time while paying (minutes)">{(p) => <Input {...p} type="number" min={2} max={60} value={draft.hold_minutes} onChange={num("hold_minutes")} />}</Field>
           <Field label="Book up to (days ahead)">{(p) => <Input {...p} type="number" min={0} max={180} value={draft.max_advance_days} onChange={num("max_advance_days")} />}</Field>
-          <Field label="Online cancellation closes (minutes before start)">
-            {(p) => <Input {...p} type="number" min={0} value={draft.cancellation_cutoff_minutes} onChange={num("cancellation_cutoff_minutes")} />}
+          <Field label="Full-refund window (hours before start)" hint="Cancel this early or earlier → the refund below. 24 = one day.">
+            {(p) => (
+              <Input
+                {...p}
+                type="number"
+                min={0}
+                step={1}
+                value={Math.round(draft.cancellation_cutoff_minutes / 60)}
+                onChange={(e) => setDraft({ ...draft, cancellation_cutoff_minutes: Math.max(0, Number(e.target.value)) * 60 })}
+              />
+            )}
           </Field>
-          <Field label="Refund before that (%)">{(p) => <Input {...p} type="number" min={0} max={100} value={draft.refund_percent_before_cutoff} onChange={num("refund_percent_before_cutoff")} />}</Field>
-          <Field label="Refund for later cancellations (%)" hint="Cannot be higher than the refund before the cutoff.">
+          <Field label="Refund if cancelled in time (%)">{(p) => <Input {...p} type="number" min={0} max={100} value={draft.refund_percent_before_cutoff} onChange={num("refund_percent_before_cutoff")} />}</Field>
+          <Field label="Refund if cancelled later (%)" hint="Cannot be higher than the refund above. 0 = no refund.">
             {(p) => <Input {...p} type="number" min={0} max={100} value={draft.refund_percent_after_cutoff} onChange={num("refund_percent_after_cutoff")} />}
           </Field>
           <Field label="Check-in opens (minutes before start)">
