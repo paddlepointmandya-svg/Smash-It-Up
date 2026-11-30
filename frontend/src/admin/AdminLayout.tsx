@@ -1,6 +1,6 @@
 import { useQueryClient } from "@tanstack/react-query";
 import { clsx } from "clsx";
-import { CalendarDays, LayoutDashboard, LogOut, QrCode, ScanLine, Settings, Tags, UserPlus, Wrench } from "lucide-react";
+import { CalendarDays, LayoutDashboard, LogOut, QrCode, ScanLine, Settings, Tags, UserPlus, Users, Wrench } from "lucide-react";
 import type { ComponentType } from "react";
 import { Navigate, NavLink, Outlet, useLocation } from "react-router";
 import { Logo, Spinner } from "../design-system";
@@ -23,6 +23,7 @@ export const ADMIN_NAV: NavItem[] = [
   { to: "/admin/qr", label: "QR codes", icon: QrCode, permission: "qr.manage" },
   { to: "/admin/courts", label: "Courts", icon: Wrench, permission: "bookings.view" },
   { to: "/admin/pricing", label: "Pricing", icon: Tags, permission: "bookings.view" },
+  { to: "/admin/staff", label: "Staff", icon: Users, permission: "staff.manage" },
   { to: "/admin/settings", label: "Settings", icon: Settings, permission: "settings.manage" },
 ];
 

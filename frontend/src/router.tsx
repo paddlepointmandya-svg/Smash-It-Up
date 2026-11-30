@@ -61,6 +61,7 @@ export const routes: RouteObject[] = [
               { path: "courts", lazy: () => import("./admin/CourtsPage").then((m) => ({ Component: m.CourtsPage })) },
               { path: "pricing", lazy: () => import("./admin/PricingPage").then((m) => ({ Component: m.PricingPage })) },
               { path: "settings", lazy: () => import("./admin/SettingsPage").then((m) => ({ Component: m.SettingsPage })) },
+              { path: "staff", lazy: () => import("./admin/StaffPage").then((m) => ({ Component: m.StaffPage })) },
               { path: "*", Component: AdminNotFound },
             ],
           },
