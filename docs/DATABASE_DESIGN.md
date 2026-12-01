@@ -114,7 +114,7 @@ Indexes: `(court_id, start_at)`, `(facility_id, start_at)`, `(customer_id, start
 
 CHECK `ck_sales_money`: all ≥ 0 and `refunded_paise + refund_pending_paise ≤ paid_paise`. Status precedence (recomputed on every money change): `void` → `refund_pending` → `paid` (kept money ≥ total) → `refunded` → `partially_refunded` → `partially_paid` → `open`. `bookings.payment_status` mirrors it (`refund_pending` included). Check-in never reads these labels; it requires balance 0.
 
-**sale_items** — `id`, `sale_id`, `kind` (`court_booking`|`booking_adjustment`|`product`|`rental`|`membership`|`fee`|`discount`), `booking_id`, `description`, `quantity`, `unit_price_paise` (negative only for adjustment/discount), `line_total_paise`, `tax_rate_bps`, `tax_paise`, `created_at`.
+**sale_items** — `id`, `sale_id`, `kind` (`court_booking`|`booking_adjustment`|`product`|`rental`|`membership`|`fee`|`discount`), `booking_id`, `product_id` (counter sales and returns), `description`, `quantity`, `unit_price_paise` (negative only for adjustment/discount), `line_total_paise`, `tax_rate_bps`, `tax_paise`, `created_at`.
 
 **payments** — `id`, `sale_id`, `facility_id`, `provider` (`mock`|`razorpay`|`manual`), `method` (`online`|`cash`|`upi`|`card`|`bank_transfer`|`other`), `status` (`created`|`pending`|`captured`|`failed`|`cancelled`), `amount_paise` (> 0), `currency`, `provider_order_id` (unique), `provider_payment_id` (unique), `reference` (UTR/note), `idempotency_key` (unique), `failure_reason`, `captured_at`, `collected_by_user_id`, `metadata jsonb`, timestamps.
 
@@ -126,13 +126,26 @@ CHECK `ck_sales_money`: all ≥ 0 and `refunded_paise + refund_pending_paise ≤
 **qr_codes** — `id`, `facility_id`, `court_id` (required iff `kind='court'`), `kind` (`facility`|`court`), `code` (unique random slug used in `/q/{code}`), `label`, `is_active`, `scan_count`, `last_scanned_at`, `rotated_from_id`, `created_at`, `deactivated_at`. One active code per `(facility, kind, court)`.
 Booking QR codes are **not stored**: they encode `/booking/{reference}?k={HMAC(booking_id)}` (ADR-012).
 
+### 3.6 Inventory, equipment and rentals (Phase 5, migration 0005; ADR-024)
+**products** — `id`, `facility_id`, `sku` (unique per facility, case-insensitive), `name`, `category` (`shuttles`|`equipment`|`accessories`|`drinks`|`snacks`|`other`), `price_paise` (GST-inclusive), `cost_paise` (last purchase cost), `gst_rate_bps`, `track_stock`, `stock_qty` (CHECK ≥ 0 when tracked), `reorder_level`, `is_active`, timestamps.
+
+**stock_movements** (append-only, trigger) — `id`, `facility_id`, `product_id`, `kind` (`opening`|`purchase`|`sale`|`return`|`adjustment`|`count`|`damaged`), `quantity_delta` (≠ 0), `balance_after` (≥ 0), `unit_cost_paise`, `reason`, `sale_id`, `created_by_user_id`, `created_at`. Invariant: Σ `quantity_delta` = `products.stock_qty`, and the latest `balance_after` equals it. Both are written in one transaction under the product row lock.
+
+**rental_assets** (the equipment register) — `id`, `facility_id`, `code` (tag, unique per facility, case-insensitive), `name`, `kind` (`racket`|`shoes`|`net`|`machine`|`other`), `rate_paise`, `deposit_paise`, `status` (`available`|`rented`|`damaged`|`in_repair`|`retired`; CHECK `rented` ⇒ `for_rent`), `for_rent`, `purchased_on`, `purchase_cost_paise`, `notes`, timestamps.
+
+**asset_events** (append-only, trigger) — `id`, `facility_id`, `asset_id`, `kind` (`added`|`damaged`|`sent_for_repair`|`repaired`|`restrung`|`retired`|`lost`|`back_in_service`|`note`, …), `status_after`, `cost_paise`, `note`, `rental_id`, `created_by_user_id`, `created_at`.
+
+**rentals** — `id`, `facility_id`, `asset_id`, `sale_id`, `customer_id`, `booking_id`, `renter_name`, `status` (`out`|`returned`|`lost`), `fee_paise`, `extra_charge_paise`, `deposit_paise`, `deposit_status` (`none`|`held`|`returned`|`kept`; CHECK `deposit_paise = 0` ⇔ `none`), `deposit_method`, `out_at`, `due_at`, `returned_at` (required once closed), `return_note`, `out_by_user_id`, `returned_by_user_id`, timestamps. Partial UNIQUE (`asset_id`) WHERE `status = 'out'`: one open rental per item.
+
+### 3.7 Booking requests (migration 0006; ADR-025)
+**booking_requests** — `id`, `facility_id`, `reference` (unique, `REQ-…`), `customer_id`, `name`, `phone_e164`, `court_id` (NULL = any court), `start_at`/`end_at`, `duration_minutes`, `quoted_price_paise`, `note`, `source` (`online`|`qr`), `status` (`new`|`contacted`|`booked`|`declined`), `staff_note`, `booking_id` (set when booked), `handled_by_user_id`, `handled_at`, `ip`. CHECKs: `end_at > start_at`; `status <> 'booked' OR booking_id IS NOT NULL`. Indexes on (facility, status, created) and (phone, created) for the inbox and the rate limits. A request never occupies a court; the exclusion constraint only ever sees the booking created by "Book it".
+
 ## 4. Planned tables (Phases 4–7)
 
 | Phase | Tables | Key integrity rules |
 |---|---|---|
 | 4 POS | (reuses sales/sale_items/payments/refunds), `cash_drawer_sessions` | Drawer open/close with expected vs counted cash |
-| 5 Inventory | `product_categories`, `products`, `suppliers`, `purchase_orders`, `purchase_order_items`, `stock_movements` (append-only ledger) | Stock = Σ movements; CHECK non-zero qty; weighted average cost on receipt |
-| 5 Rentals | `rental_assets` (tag, condition, status), `equipment_rentals` (checkout/return, deposit, fees, condition) | Partial unique index: one open rental per asset |
+| 5+ Purchasing | `suppliers`, `purchase_orders`, `purchase_order_items` (products and stock ledger shipped in 0005) | Receiving a PO writes `purchase` movements; weighted average cost |
 | 6 Memberships | `membership_plans`, `customer_memberships`, `membership_transactions` (credit ledger) | Credits = Σ ledger; consumption inside the booking transaction with row lock |
 | 7 Notifications | `notifications` (intent), `notification_logs` (attempts, provider ids, status) | Idempotent per (event, channel, recipient) |
 

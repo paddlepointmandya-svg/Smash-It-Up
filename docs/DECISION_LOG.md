@@ -70,3 +70,24 @@ Format: context → decision → consequences. Newest last. Status: Accepted unl
 
 ### ADR-023 — Late cancellations allowed, with the late refund percentage
 **Context:** the owner set the rule "cancel 24 h or more before → 60 % refund; later → nothing" (2026-11-29). **Decision:** customers may still cancel online after the cutoff, until the start, receiving `refund_percent_after_cutoff` (0 %); online reschedules still close at the cutoff; the API returns the refund a cancellation would produce *now* (`refund_if_cancelled_*`) so the UI never computes money. **Consequences:** a late cancellation frees the court for resale instead of becoming a no-show — revenue can only go up; the owner can switch it off (`late_cancellation_allowed`) in Settings.
+
+### ADR-024 — Inventory: a stock ledger, an equipment register, and desk sales through the same sale/payment core
+**Context:** the owner asked for stock, rentals and "how many rackets are in the store room and how many are damaged" (2026-11-30), managed the way an experienced court manager would. **Decision:**
+- *Products* keep a cached `stock_qty` (CHECK ≥ 0 when tracked) and every change writes one append-only `stock_movements` row (`opening`/`purchase`/`sale`/`return`/`count`/`damaged`) with `balance_after`. Shelf counts record the difference, not a silent overwrite.
+- *Counter sales* are `sales` with channel `pos` and `product` lines (`sale_items.product_id`), paid through the existing counter-payment path. Returns are negative `discount` lines plus a refund settled at the desk on the spot (needs `payments.refund`).
+- *Equipment* (rackets, shoes, nets, machines) are tagged `rental_assets` (status `available`/`rented`/`damaged`/`in_repair`/`retired`, `for_rent` false for venue-only kit) with an append-only `asset_events` history (damage, repair, restring, retire, notes, costs). The usage count since the last repair/restring flags rackets due for service.
+- *Rentals*: a partial UNIQUE index allows one open rental per asset. Deposits are held money, not revenue: on return, any unpaid fee and damage/late/lost charge is taken from the deposit first (recorded as a counter payment "From deposit") and the rest is handed back.
+- Lock order extends ADR-019: product rows (by id) → rental asset → rental → sale → payment → refund. These flows never lock courts or bookings.
+
+Reception sells, rents, takes equipment back and reports damage. Repairs, restringing, retiring and stock changes need `inventory.manage`.
+
+**Not in this phase:** suppliers and purchase orders (receiving stock records the bill number and unit cost instead), weighted-average costing (last purchase cost is used), and the cash drawer (Phase 4). **Consequences:** stock and equipment are auditable to the unit; no oversell or double rental under concurrency (tested with threads).
+
+### ADR-025 — Booking requests while online payment is off: request → call back → "Book it"
+- **Why:** until Razorpay is live, players can't pay online. The player page must still feel smooth: pick a day, pick a free time from a dropdown, leave name + mobile (or just call / WhatsApp the desk). Staff confirm by phone; phone and offline orders are still booked through Walk-in.
+- **A request never holds a court.** It is a row in `booking_requests` (`new` → `contacted` → `booked` | `declined`), so spam or no-shows can never block real bookings. The asked time must be free *when requested* (same availability engine as the booking page: hours, prices, blocks) and is re-checked by the booking engine when staff press **Book it**.
+- **Book it** calls `workflows.staff_booking` (source `phone`, pay later) under the normal lock order (court → booking → …), in a savepoint per court; an "any court" request falls through to the next court if the first is taken. The request is locked `FOR UPDATE` first and marked `booked` with the booking id in the same transaction; `booked` requires a booking (CHECK).
+- **Abuse limits** (public, unauthenticated): max 3 open and 6 per day per phone (serialised with an advisory lock on the phone), 10 per IP per hour → `429 too_many_requests`.
+- **Contact:** the page uses the venue phone from Settings, falling back to 8904534545 (`DESK_PHONE`). Call = `tel:`, WhatsApp = `wa.me` with the chosen slot pre-filled.
+- When `ONLINE_BOOKING_ENABLED` turns on, `/book` returns to the pay-online flow; requests stay available as an inbox for phone orders.
+

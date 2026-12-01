@@ -55,6 +55,7 @@ export const routes: RouteObject[] = [
             children: [
               { index: true, lazy: () => import("./admin/LivePage").then((m) => ({ Component: m.LivePage })) },
               { path: "walk-in", lazy: () => import("./admin/WalkInPage").then((m) => ({ Component: m.WalkInPage })) },
+              { path: "requests", lazy: () => import("./admin/RequestsPage").then((m) => ({ Component: m.RequestsPage })) },
               { path: "bookings", lazy: () => import("./admin/BookingsPage").then((m) => ({ Component: m.BookingsPage })) },
               { path: "check-in", lazy: () => import("./admin/CheckInPage").then((m) => ({ Component: m.CheckInPage })) },
               { path: "qr", lazy: () => import("./admin/QrPage").then((m) => ({ Component: m.QrPage })) },
@@ -62,6 +63,9 @@ export const routes: RouteObject[] = [
               { path: "pricing", lazy: () => import("./admin/PricingPage").then((m) => ({ Component: m.PricingPage })) },
               { path: "settings", lazy: () => import("./admin/SettingsPage").then((m) => ({ Component: m.SettingsPage })) },
               { path: "staff", lazy: () => import("./admin/StaffPage").then((m) => ({ Component: m.StaffPage })) },
+              { path: "shop", lazy: () => import("./admin/ShopPage").then((m) => ({ Component: m.ShopPage })) },
+              { path: "equipment", lazy: () => import("./admin/EquipmentPage").then((m) => ({ Component: m.EquipmentPage })) },
+              { path: "stock", lazy: () => import("./admin/StockPage").then((m) => ({ Component: m.StockPage })) },
               { path: "*", Component: AdminNotFound },
             ],
           },

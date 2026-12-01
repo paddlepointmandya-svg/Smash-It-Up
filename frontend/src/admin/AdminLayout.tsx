@@ -1,11 +1,28 @@
 import { useQueryClient } from "@tanstack/react-query";
 import { clsx } from "clsx";
-import { CalendarDays, LayoutDashboard, LogOut, QrCode, ScanLine, Settings, Tags, UserPlus, Users, Wrench } from "lucide-react";
+import {
+  CalendarDays,
+  LayoutDashboard,
+  Inbox,
+  LogOut,
+  Package,
+  QrCode,
+  ScanLine,
+  Settings,
+  ShoppingCart,
+  Tags,
+  UserPlus,
+  Users,
+  Warehouse,
+  Wrench,
+} from "lucide-react";
 import type { ComponentType } from "react";
 import { Navigate, NavLink, Outlet, useLocation } from "react-router";
 import { Logo, Spinner } from "../design-system";
+import { NewVersionBanner } from "./NewVersionBanner";
 import { can, logout } from "../lib/api";
 import { useEnsureSession } from "../lib/session";
+import { useRequestCount } from "./requests";
 
 interface NavItem {
   to: string;
@@ -18,8 +35,12 @@ interface NavItem {
 export const ADMIN_NAV: NavItem[] = [
   { to: "/admin", label: "Live courts", icon: LayoutDashboard, permission: "bookings.view", end: true },
   { to: "/admin/walk-in", label: "Walk-in", icon: UserPlus, permission: "bookings.create" },
+  { to: "/admin/requests", label: "Requests", icon: Inbox, permission: "bookings.view" },
   { to: "/admin/bookings", label: "Bookings", icon: CalendarDays, permission: "bookings.view" },
   { to: "/admin/check-in", label: "Check-in", icon: ScanLine, permission: "bookings.checkin" },
+  { to: "/admin/shop", label: "Shop", icon: ShoppingCart, permission: "pos.sell" },
+  { to: "/admin/equipment", label: "Equipment", icon: Warehouse, permission: "rentals.manage" },
+  { to: "/admin/stock", label: "Stock", icon: Package, permission: "inventory.view" },
   { to: "/admin/qr", label: "QR codes", icon: QrCode, permission: "qr.manage" },
   { to: "/admin/courts", label: "Courts", icon: Wrench, permission: "bookings.view" },
   { to: "/admin/pricing", label: "Pricing", icon: Tags, permission: "bookings.view" },
@@ -38,6 +59,7 @@ export function AdminLayout() {
   const { session, checking } = useEnsureSession("staff");
   const location = useLocation();
   const qc = useQueryClient();
+  const requests = useRequestCount(!!session);
   // Shared desk tablets: drop cached bookings and customers so the next person starts clean.
   const signOut = () => void logout("staff").finally(() => qc.removeQueries({ queryKey: ["admin"] }));
   if (checking) {
@@ -89,6 +111,11 @@ export function AdminLayout() {
                 <>
                   <item.icon className={clsx("size-5", isActive ? "text-lime" : "")} />
                   {item.label}
+                  {item.to === "/admin/requests" && (requests.data?.new ?? 0) > 0 ? (
+                    <span className="rounded-full bg-lime px-2 text-xs font-bold text-night" aria-label={`${requests.data?.new} new`}>
+                      {requests.data?.new}
+                    </span>
+                  ) : null}
                 </>
               )}
             </NavLink>
@@ -106,8 +133,11 @@ export function AdminLayout() {
           </button>
         </div>
       </aside>
-      <main className="min-w-0 px-4 py-5 lg:px-8 lg:py-7">
-        <Outlet />
+      <main className="flex min-w-0 flex-col gap-4 px-4 py-5 lg:px-8 lg:py-7">
+        <NewVersionBanner />
+        <div className="min-w-0">
+          <Outlet />
+        </div>
       </main>
     </div>
   );

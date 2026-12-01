@@ -1,5 +1,6 @@
-import { Mail, MapPin, Phone } from "lucide-react";
+import { Mail, MapPin, MessageCircle, Phone } from "lucide-react";
 import { Card, Skeleton } from "../design-system";
+import { DESK_PHONE, telLink, waLink } from "../lib/contact";
 import { durationLabel } from "../lib/format";
 import { useFacility } from "../lib/queries";
 
@@ -32,11 +33,17 @@ export function ContactPage() {
                   <MapPin className="size-5" aria-hidden /> Directions
                 </a>
               ) : null}
-              {f.phone ? (
-                <a className="inline-flex items-center gap-2 font-semibold text-electric" href={`tel:${f.phone}`}>
-                  <Phone className="size-5" aria-hidden /> {f.phone}
-                </a>
-              ) : null}
+              <a className="inline-flex items-center gap-2 font-semibold text-electric" href={telLink(f.phone || DESK_PHONE)}>
+                <Phone className="size-5" aria-hidden /> {f.phone || DESK_PHONE}
+              </a>
+              <a
+                className="inline-flex items-center gap-2 font-semibold text-electric"
+                href={waLink(f.phone || DESK_PHONE, "Hi Smash It Up, I'd like to book a court.")}
+                target="_blank"
+                rel="noreferrer"
+              >
+                <MessageCircle className="size-5" aria-hidden /> WhatsApp
+              </a>
               {f.email ? (
                 <a className="inline-flex items-center gap-2 font-semibold text-electric" href={`mailto:${f.email}`}>
                   <Mail className="size-5" aria-hidden /> {f.email}

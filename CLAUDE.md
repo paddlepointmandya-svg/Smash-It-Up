@@ -6,7 +6,10 @@ Repo: `paddlepointmandya-svg/smash-it-up` (public — never commit secrets). Wor
 ## Status (keep current)
 - ✅ Phase 0 docs · ✅ Phase 1 foundation · ✅ Phase 2 booking engine · ✅ Phase 3 backend + frontend (QR booking,
   reception essentials) · ✅ independent review fixed (ADR-019..022; `tests/test_review_regressions.py`)
-- ⏭ Phase 4: Razorpay adapter (test mode), POS, receipts PDF, cash drawer (reconciles against settled refunds)
+- ✅ Admin onboarding (Staff page, plain-language settings, price on/off safety) · ✅ Phase 5 inventory (ADR-024; `tests/test_inventory.py`):
+  Shop (desk sales/returns), Stock (ledger), Equipment (register, damage/repair/restring history, rentals + deposits)
+- ✅ Booking requests (ADR-025; `tests/test_booking_requests.py`): simple player page (time dropdown, Call/WhatsApp 8904534545) + desk Requests inbox → "Book it"
+- ⏭ Phase 4: Razorpay adapter (test mode), receipts PDF, cash drawer (reconciles against settled refunds)
 - ✅ Pushed; PR #1. CodeRabbit: 12 findings fixed. Go-live path: Render free + Neon free (`render.yaml`, root `Dockerfile`, DEPLOYMENT_GUIDE §0); online self-booking off until Razorpay
 - Roadmap: `docs/IMPLEMENTATION_ROADMAP.md` · Decisions: `docs/DECISION_LOG.md`
 
@@ -37,7 +40,9 @@ the suite drops/recreates the `public` schema of that DB and migrates from empty
   `app.core.timeutil`; "now" only from `app.core.clock` (tests freeze it).
 - Errors: raise `AppError` subclasses with stable `code`s (documented in `docs/API_SPECIFICATION.md`).
 
-- **Lock order (ADR-019): court → booking → sale → payment → refund.** Use `workflows.lock_booking` /
+- **Lock order (ADR-019): court → booking → sale → payment → refund**; inventory (ADR-024): product rows (by id) →
+  rental asset → rental → sale → payment → refund, never touching courts/bookings. `stock_movements` and
+  `asset_events` are append-only (triggers). Use `workflows.lock_booking` /
   `lock_sale_bookings` / `commerce.lock_sale_bookings_rows`; re-reads under a lock need `populate_existing`.
   Never lock a court after a booking (raise `concurrent_update`; webhooks retry it via `TRANSIENT_CODES`).
 
