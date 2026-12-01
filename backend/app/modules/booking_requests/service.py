@@ -189,7 +189,16 @@ def mark(
     return req
 
 
-def book(db: Session, facility: Facility, request_id: uuid.UUID, principal: Principal, *, court_id: uuid.UUID | None):
+def book(
+    db: Session,
+    facility: Facility,
+    request_id: uuid.UUID,
+    principal: Principal,
+    *,
+    court_id: uuid.UUID | None,
+    payment_method: str = "pay_later",
+    payment_reference: str | None = None,
+):
     """Staff confirm: create the real booking (reception rules) on the asked court, or the first free one."""
     req = _lock(db, facility.id, request_id)
     if req.status not in OPEN_REQUEST_STATUSES:
@@ -214,6 +223,8 @@ def book(db: Session, facility: Facility, request_id: uuid.UUID, principal: Prin
                     source="phone",
                     customer_id=req.customer_id,
                     name=req.name,
+                    payment_method=payment_method,
+                    payment_reference=payment_reference,
                     notes=f"From request {req.reference}" + (f" · {req.note}" if req.note else ""),
                 )
             break

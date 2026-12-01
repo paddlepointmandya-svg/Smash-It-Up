@@ -114,7 +114,7 @@ Base URL: `/api/v1` · JSON only · interactive schema at `/api/docs` (OpenAPI 3
 | GET | `/admin/booking-requests?status=open\|new\|contacted\|booked\|declined` | [`bookings.view`] desk inbox, soonest first; open rows carry `slot_free` (is the asked time still free now) |
 | GET | `/admin/booking-requests/count` | [`bookings.view`] `{new}` for the menu badge |
 | POST | `/admin/booking-requests/{id}/mark` | [`bookings.create`] `{status: contacted\|declined, staff_note?}` |
-| POST | `/admin/booking-requests/{id}/book` | [`bookings.create`] `{court_id?}` → creates the confirmed booking (source `phone`, pay later), returns the request with `booking_reference` |
+| POST | `/admin/booking-requests/{id}/book` | [`bookings.create`] `{court_id?, payment_method?: cash\|upi\|card\|pay_later (default pay_later), payment_reference?}` → creates the confirmed booking (source `phone`); a paid method records the desk payment in the same transaction (needs `payments.collect`), returns the request with `booking_reference` |
 
 ## 8. Key payloads
 
