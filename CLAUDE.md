@@ -11,6 +11,7 @@ Repo: `paddlepointmandya-svg/smash-it-up` (public — never commit secrets). Wor
 - ✅ Booking requests (ADR-025; `tests/test_booking_requests.py`): simple player page (time dropdown, Call/WhatsApp 8904534545) + desk Requests inbox → "Book it"
 - ✅ Money (ADR-026; `tests/test_finance.py`): cash-basis reports, expenses (void, not delete), what's owed, nightly
   cash count with a snapshotted expectation, CSV export; `docker-entrypoint.sh` syncs RBAC so new permissions land
+- ✅ My bookings by phone, no OTP (ADR-027; rate-limited via `booking_lookups`); OTP returns with online payment
 - ⏭ Phase 4: Razorpay adapter (test mode), receipts PDF, cash drawer (reconciles against settled refunds)
 - ✅ Pushed; PR #1. CodeRabbit: 12 findings fixed. Go-live path: Render free + Neon free (`render.yaml`, root `Dockerfile`, DEPLOYMENT_GUIDE §0); online self-booking off until Razorpay
 - Roadmap: `docs/IMPLEMENTATION_ROADMAP.md` · Decisions: `docs/DECISION_LOG.md`

@@ -140,6 +140,9 @@ Booking QR codes are **not stored**: they encode `/booking/{reference}?k={HMAC(b
 ### 3.7 Booking requests (migration 0006; ADR-025)
 **booking_requests** — `id`, `facility_id`, `reference` (unique, `REQ-…`), `customer_id`, `name`, `phone_e164`, `court_id` (NULL = any court), `start_at`/`end_at`, `duration_minutes`, `quoted_price_paise`, `note`, `source` (`online`|`qr`), `status` (`new`|`contacted`|`booked`|`declined`), `staff_note`, `booking_id` (set when booked), `handled_by_user_id`, `handled_at`, `ip`. CHECKs: `end_at > start_at`; `status <> 'booked' OR booking_id IS NOT NULL`. Indexes on (facility, status, created) and (phone, created) for the inbox and the rate limits. A request never occupies a court; the exclusion constraint only ever sees the booking created by "Book it".
 
+### 3.7b Booking lookups (migration 0008; ADR-027)
+**booking_lookups** — `facility_id`, `phone_e164`, `ip`, `found`, `created_at`. One row per OTP-free "show me my bookings" attempt, written whether or not anything matched, so number-guessing is rate-limited rather than free. Indexed on (phone, created) and (ip, created). Holds no booking data.
+
 ### 3.8 Money out and the cash count (migration 0007; ADR-026)
 **expenses** — `id`, `facility_id`, `spent_on` (business date), `category`, `method`, `amount_paise`, `payee`, `note`, `reference`, `from_drawer` (cash only: did it leave the counter drawer), `created_by_user_id`, `voided_at`/`voided_by_user_id`/`void_reason`. CHECKs: positive amount; a void carries a reason. Indexed on (facility, spent_on).
 
