@@ -91,3 +91,24 @@ Reception sells, rents, takes equipment back and reports damage. Repairs, restri
 - **Contact:** the page uses the venue phone from Settings, falling back to 8904534545 (`DESK_PHONE`). Call = `tel:`, WhatsApp = `wa.me` with the chosen slot pre-filled.
 - When `ONLINE_BOOKING_ENABLED` turns on, `/book` returns to the pay-online flow; requests stay available as an inbox for phone orders.
 
+### ADR-026 — Money: cash-basis reporting, expenses, and a nightly cash count
+- **Why:** payments already recorded turnover, but the owner could not see profit, what was still owed, or whether
+  the drawer matched at night. Those three answers are what makes the system a business tool rather than a till.
+- **Cash basis on purpose.** A payment counts on the day it was *captured*, a refund on the day it was *handed
+  back* (pending counter refunds are money owed, not money gone), an expense on the day it was *paid*. What was
+  *sold* is reported separately from sale lines, so accrual and cash can be compared rather than conflated.
+- **Expenses are never deleted**, only voided with a reason: the trail is the point. Categories are fixed
+  (rent, salary, electricity, water, internet, shuttles, equipment, maintenance, marketing, fees, other).
+- **`expenses.from_drawer`**: cash leaves either the counter drawer or the owner's pocket, and only the former
+  changes the nightly count. Without this the expected drawer total can go negative, which is nonsense.
+- **Day close** (`day_closes`, one row per facility + business date): expected = opening float + cash captured −
+  cash refunded − cash paid from the drawer, **snapshotted** at closing time so later edits can't rewrite history.
+  A difference requires a note. Once a day is closed, a drawer-cash expense on that date is refused
+  (`day_already_closed`) because it would silently contradict a count that has already been signed off.
+  A wrong count is corrected with `recount` (needs `reports.view`), and the old figures stay in `audit_logs`.
+- **Permissions:** `reports.view` (owner, manager) sees the Money page and the export; `expenses.manage` records
+  and voids expenses; `cash.close` (also reception) counts the drawer. Reception never sees revenue.
+- **Deploy:** `docker-entrypoint.sh` now runs `courtos sync-rbac` after `courtos migrate`, so new permissions reach
+  existing roles even after `BOOTSTRAP_OWNER_PASSWORD` has been removed.
+- Deferred: supplier bills and purchase orders, GST handling, per-staff cash shifts (one drawer today).
+

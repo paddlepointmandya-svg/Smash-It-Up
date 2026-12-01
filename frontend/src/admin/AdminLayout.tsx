@@ -5,6 +5,7 @@ import {
   LayoutDashboard,
   Inbox,
   LogOut,
+  IndianRupee,
   Package,
   QrCode,
   ScanLine,
@@ -14,6 +15,7 @@ import {
   UserPlus,
   Users,
   Warehouse,
+  Wallet,
   Wrench,
 } from "lucide-react";
 import type { ComponentType } from "react";
@@ -41,6 +43,8 @@ export const ADMIN_NAV: NavItem[] = [
   { to: "/admin/shop", label: "Shop", icon: ShoppingCart, permission: "pos.sell" },
   { to: "/admin/equipment", label: "Equipment", icon: Warehouse, permission: "rentals.manage" },
   { to: "/admin/stock", label: "Stock", icon: Package, permission: "inventory.view" },
+  { to: "/admin/money", label: "Money", icon: IndianRupee, permission: "reports.view" },
+  { to: "/admin/day-close", label: "Close the day", icon: Wallet, permission: "cash.close" },
   { to: "/admin/qr", label: "QR codes", icon: QrCode, permission: "qr.manage" },
   { to: "/admin/courts", label: "Courts", icon: Wrench, permission: "bookings.view" },
   { to: "/admin/pricing", label: "Pricing", icon: Tags, permission: "bookings.view" },
