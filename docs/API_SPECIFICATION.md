@@ -26,6 +26,7 @@ Base URL: `/api/v1` · JSON only · interactive schema at `/api/docs` (OpenAPI 3
 | Venue | `block_conflicts_with_bookings` 409 (details.bookings) · `block_overlaps_block` 409 · `overlapping_hours` 422 · `court_exists` 409 · `qr_inactive` 404 |
 | Money | `nothing_to_pay` 409 · `overpayment` 422 · `refund_not_found` 404 · `refund_not_settleable` 409 · `invalid_signature` 400 · webhook `detail`: `amount_mismatch` / `unknown_order` (event stored, 200); transient `concurrent_update` is retried internally (3×), never stored as a rejection |
 | Inventory | `product_not_found` / `asset_not_found` / `rental_not_found` / `sale_not_found` 404 · `sku_taken` / `asset_code_taken` 409 · `insufficient_stock` 409 (details.in_stock) · `product_inactive` / `stock_not_tracked` / `stock_not_zero` 409 · `return_exceeds_sale` 409 (details.returnable) · `refund_method_required` 422 · `asset_unavailable` / `asset_not_for_rent` / `asset_rented` / `invalid_asset_transition` / `rental_closed` 409 · `deposit_method_required` 422 · `sale_void` 409 |
+| Money | `day_already_closed` 409 · `day_not_closed` 404 · `expense_not_found` 404 · `expense_already_voided` 409 · `difference_needs_note` 422 |
 | Booking requests | `request_not_found` 404 · `request_closed` 409 · `too_many_requests` 429 · `slot_unavailable` 409 |
 | Idempotency | `idempotency_conflict` 409 · `request_in_progress` 409 |
 
@@ -115,6 +116,14 @@ Base URL: `/api/v1` · JSON only · interactive schema at `/api/docs` (OpenAPI 3
 | GET | `/admin/booking-requests/count` | [`bookings.view`] `{new}` for the menu badge |
 | POST | `/admin/booking-requests/{id}/mark` | [`bookings.create`] `{status: contacted\|declined, staff_note?}` |
 | POST | `/admin/booking-requests/{id}/book` | [`bookings.create`] `{court_id?, payment_method?: cash\|upi\|card\|pay_later (default pay_later), payment_reference?}` → creates the confirmed booking (source `phone`); a paid method records the desk payment in the same transaction (needs `payments.collect`), returns the request with `booking_reference` |
+| GET | `/admin/finance/summary?start&end` | [`reports.view`] money in by method, refunds out, expenses by category, what was sold by stream, net, owed to us, deposits held |
+| GET | `/admin/finance/owed` | [`reports.view`] sales still short of their total (pay-later bookings, unpaid counter sales) |
+| GET/POST | `/admin/finance/expenses` | [`reports.view`] / [`expenses.manage`] list or record money out; `from_drawer` (cash only) decides whether it affects the nightly count |
+| POST | `/admin/finance/expenses/{id}/void` | [`expenses.manage`] cancel an entry with a reason; never deleted |
+| GET | `/admin/finance/cash?day&opening_float_paise` | [`cash.close`] what the drawer should hold, and whether the day is closed |
+| GET/POST | `/admin/finance/closes` | [`cash.close`] recent closes; record tonight's count (a difference needs a note) |
+| POST | `/admin/finance/closes/{day}/recount` | [`reports.view`] correct a saved count; the old figures stay in the audit log |
+| GET | `/admin/finance/export.csv?start&end` | [`reports.view`] every rupee in and out as one CSV for the accountant |
 
 ## 8. Key payloads
 

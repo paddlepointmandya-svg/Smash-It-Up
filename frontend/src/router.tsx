@@ -55,6 +55,8 @@ export const routes: RouteObject[] = [
             children: [
               { index: true, lazy: () => import("./admin/LivePage").then((m) => ({ Component: m.LivePage })) },
               { path: "walk-in", lazy: () => import("./admin/WalkInPage").then((m) => ({ Component: m.WalkInPage })) },
+              { path: "money", lazy: () => import("./admin/finance/MoneyPage").then((m) => ({ Component: m.MoneyPage })) },
+              { path: "day-close", lazy: () => import("./admin/finance/DayClosePage").then((m) => ({ Component: m.DayClosePage })) },
               { path: "requests", lazy: () => import("./admin/RequestsPage").then((m) => ({ Component: m.RequestsPage })) },
               { path: "bookings", lazy: () => import("./admin/BookingsPage").then((m) => ({ Component: m.BookingsPage })) },
               { path: "check-in", lazy: () => import("./admin/CheckInPage").then((m) => ({ Component: m.CheckInPage })) },

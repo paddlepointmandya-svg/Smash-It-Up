@@ -94,6 +94,10 @@ The hold expired at 18:10 and the payment was captured at 18:11:
 - money arriving for a booking that was meanwhile **cancelled** refunds only that payment — an earlier "no refund" decision stands;
 - a duplicate capture (abandoned first checkout) is refunded; the booking stays `paid` and can be checked in.
 
+### F12 — Money (owner) and the nightly cash count (reception)
+Admin → **Money** [`reports.view`]: pick Today / Last 7 days / This month → money in, money out (expenses + refunds), what's left over; how they paid, what was sold, what it went on; rental deposits and pending refunds flagged as "money that isn't ours"; **Expenses** (add, or cancel with a reason — entries are never deleted, and a cash expense can be marked as paid from the owner's pocket rather than the drawer); **Still to collect** lists pay-later bookings and unpaid sales. **Download for the accountant** gives one CSV of every rupee in and out.
+Admin → **Close the day** [`cash.close`, reception included]: the page shows what the drawer should hold (float + cash taken − cash refunded − cash paid from the drawer), the desk counts and types the total, and any difference needs a one-line note. Once closed, a drawer-cash expense on that date is refused; the owner can **Correct** a saved count, and the old figures stay in the audit log.
+
 ### F11 — Player asks for a slot (online payment off)
 `/book` shows: Call and WhatsApp buttons (venue phone, else 8904534545), the day strip, **How long** and **Time** dropdowns (only free times, with the price), name, mobile, optional note → **Send request**. The player sees "Request sent" with the reference and Call / WhatsApp buttons; the slot is confirmed only after the desk calls. A taken time is refused with "no longer free". Desk: Admin → **Requests** (badge = new): Call / WhatsApp, **Book it** (creates the booking; pick Pay later, or Paid · Cash / UPI / Card to record the money taken at the desk in the same step) or Decline; a red "Time taken" tag shows if someone else booked it meanwhile. Orders that arrive by phone or in person are booked through Walk-in.
 

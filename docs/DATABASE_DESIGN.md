@@ -140,6 +140,11 @@ Booking QR codes are **not stored**: they encode `/booking/{reference}?k={HMAC(b
 ### 3.7 Booking requests (migration 0006; ADR-025)
 **booking_requests** — `id`, `facility_id`, `reference` (unique, `REQ-…`), `customer_id`, `name`, `phone_e164`, `court_id` (NULL = any court), `start_at`/`end_at`, `duration_minutes`, `quoted_price_paise`, `note`, `source` (`online`|`qr`), `status` (`new`|`contacted`|`booked`|`declined`), `staff_note`, `booking_id` (set when booked), `handled_by_user_id`, `handled_at`, `ip`. CHECKs: `end_at > start_at`; `status <> 'booked' OR booking_id IS NOT NULL`. Indexes on (facility, status, created) and (phone, created) for the inbox and the rate limits. A request never occupies a court; the exclusion constraint only ever sees the booking created by "Book it".
 
+### 3.8 Money out and the cash count (migration 0007; ADR-026)
+**expenses** — `id`, `facility_id`, `spent_on` (business date), `category`, `method`, `amount_paise`, `payee`, `note`, `reference`, `from_drawer` (cash only: did it leave the counter drawer), `created_by_user_id`, `voided_at`/`voided_by_user_id`/`void_reason`. CHECKs: positive amount; a void carries a reason. Indexed on (facility, spent_on).
+
+**day_closes** — one row per `(facility_id, business_date)` (UNIQUE): `opening_float_paise`, `expected_cash_paise` (snapshot at closing time), `counted_cash_paise`, `difference_paise`, `note`, `closed_by_user_id`, `closed_at`. CHECKs: non-negative amounts; `difference = counted − expected`; a non-zero difference must carry a note. Corrections go through `recount`, which rewrites the row and records the previous figures in `audit_logs`.
+
 ## 4. Planned tables (Phases 4–7)
 
 | Phase | Tables | Key integrity rules |
