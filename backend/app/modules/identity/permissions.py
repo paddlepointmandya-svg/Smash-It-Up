@@ -20,6 +20,8 @@ PERMISSIONS: dict[str, str] = {
     "staff.manage": "Manage staff accounts and roles",
     "audit.view": "View the audit log",
     "reports.view": "View financial and operational reports",
+    "expenses.manage": "Record and cancel business expenses",
+    "cash.close": "Count the cash drawer and close the day",
     "pos.sell": "Sell products at the counter (Phase 4)",
     "inventory.view": "View stock (Phase 5)",
     "inventory.manage": "Manage products, purchases and stock (Phase 5)",
@@ -52,6 +54,7 @@ ROLE_DEFINITIONS: dict[str, tuple[str, str, frozenset[str]]] = {
                 "pos.sell",
                 "rentals.manage",
                 "inventory.view",
+                "cash.close",
             }
         ),
     ),

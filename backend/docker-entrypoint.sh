@@ -8,6 +8,8 @@ if [ -z "${PUBLIC_BASE_URL:-}" ] && [ -n "${RENDER_EXTERNAL_URL:-}" ]; then
 fi
 if [ "${RUN_MIGRATIONS:-true}" = "true" ]; then
   courtos migrate
+  # New permissions (e.g. Money) must reach existing roles even after BOOTSTRAP_OWNER_PASSWORD is removed.
+  courtos sync-rbac
 fi
 # First boot on a host without a shell (e.g. Render free): create the venue and the owner account once.
 # Idempotent — an existing owner is left untouched. Remove BOOTSTRAP_OWNER_PASSWORD after the first sign-in.
