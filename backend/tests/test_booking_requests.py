@@ -104,3 +104,36 @@ def test_past_slot_refused(client, owner):
     when = NOW - timedelta(hours=2)
     r = client.post(PUB, json={**_body(), "start_at": when.isoformat()})
     assert r.status_code in (409, 422)
+
+
+LOOKUP = "/api/v1/public/facilities/smash-it-up/my-bookings"
+
+
+def test_player_sees_own_slots_with_just_a_number(client, owner):
+    client.post(PUB, json=_body())
+    r = client.post(LOOKUP, json={"phone": "9876543210"})
+    assert r.status_code == 200, r.text
+    body = r.json()
+    assert body["phone_masked"] == "+91·····3210"  # never the whole number back
+    assert len(body["rows"]) == 1
+    row = body["rows"][0]
+    assert row["kind"] == "request" and row["status"] == "new" and row["due_paise"] == 40_000
+    # nothing that would identify the player to someone guessing numbers
+    assert "name" not in row and "phone" not in row
+    rid = client.get(ADM, headers=owner).json()[0]["id"]
+    client.post(f"{ADM}/{rid}/book", json={}, headers=owner)
+    rows = client.post(LOOKUP, json={"phone": "+91 98765 43210"}).json()["rows"]
+    assert len(rows) == 1 and rows[0]["kind"] == "booking" and rows[0]["status"] == "confirmed"
+    assert rows[0]["court_name"] and rows[0]["due_paise"] == 40_000  # pay at the desk
+
+
+def test_lookup_of_an_unknown_number_says_nothing(client, owner):
+    client.post(PUB, json=_body())
+    assert client.post(LOOKUP, json={"phone": "9000000001"}).json()["rows"] == []
+
+
+def test_lookup_is_rate_limited_against_number_guessing(client, owner):
+    codes = [client.post(LOOKUP, json={"phone": "9000000002"}).status_code for _ in range(13)]
+    assert codes[:12] == [200] * 12 and codes[12] == 429
+    # a different number from the same network still works until the wider limit
+    assert client.post(LOOKUP, json={"phone": "9000000003"}).status_code == 200

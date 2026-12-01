@@ -9,9 +9,25 @@ import { customerCancelMessage, paymentPillValue } from "../lib/refunds";
 import { localPath, savePendingCheckout } from "../lib/selection";
 import { useEnsureSession } from "../lib/session";
 import type { Booking, Checkout } from "../lib/types";
+import { CheckBookings } from "./CheckBookings";
 import { CustomerSignIn } from "./CustomerSignIn";
 
+/** Until online payment is live there is nothing to sign in for, so a phone number is enough (ADR-027). */
 export function MyBookingsPage() {
+  const facility = useFacility();
+  const { session, checking } = useEnsureSession("customer");
+  if (checking || facility.isPending) {
+    return (
+      <div className="flex justify-center pt-16">
+        <Spinner />
+      </div>
+    );
+  }
+  if (facility.data?.online_booking_enabled === false && !session) return <CheckBookings />;
+  return <SignedInBookings />;
+}
+
+function SignedInBookings() {
   const { session, checking } = useEnsureSession("customer");
   const [scope, setScope] = useState<"upcoming" | "past">("upcoming");
   const bookings = useMyBookings(scope, !!session);

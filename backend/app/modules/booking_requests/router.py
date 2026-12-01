@@ -11,6 +11,9 @@ from app.modules.booking_requests import service
 from app.modules.booking_requests.models import OPEN_REQUEST_STATUSES, BookingRequest
 from app.modules.booking_requests.schemas import (
     BookIn,
+    LookupIn,
+    LookupOut,
+    LookupRowOut,
     MarkIn,
     RequestCount,
     RequestIn,
@@ -19,12 +22,26 @@ from app.modules.booking_requests.schemas import (
 )
 from app.modules.bookings.availability import day_availability
 from app.modules.bookings.models import Booking
+from app.modules.customers.service import normalize_phone
 from app.modules.facilities import service as facilities
 from app.modules.facilities.models import Court
 from app.modules.identity.deps import CurrentFacility, DbSession, Perm
 
 public_router = APIRouter(prefix="/public", tags=["public · booking requests"])
 router = APIRouter(prefix="/admin", tags=["admin · booking requests"])
+
+
+@public_router.post("/facilities/{slug}/my-bookings", response_model=LookupOut)
+def my_bookings(slug: str, body: LookupIn, db: DbSession) -> LookupOut:
+    """Check your own slots with just your number — no code to wait for (ADR-027)."""
+    facility = facilities.get_facility_by_slug(db, slug)
+    rows = service.lookup_by_phone(db, facility, body.phone)
+    phone = normalize_phone(body.phone)
+    db.commit()  # the attempt is recorded even when nothing is found, so the limits can't be side-stepped
+    return LookupOut(
+        phone_masked=f"{phone[:3]}·····{phone[-4:]}",
+        rows=[LookupRowOut(**r.__dict__) for r in rows],
+    )
 
 
 @public_router.post("/facilities/{slug}/booking-requests", response_model=RequestReceipt, status_code=201)
