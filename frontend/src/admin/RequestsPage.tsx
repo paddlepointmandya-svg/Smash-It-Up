@@ -13,6 +13,7 @@ import {
   useToast,
 } from "../design-system";
 import { digitsOf, waLink } from "../lib/contact";
+import { DayBoard } from "./DayBoard";
 import { type BookingRequest, KEY } from "./requests";
 import { api } from "../lib/api";
 import {
@@ -99,6 +100,7 @@ export function RequestsPage() {
           { value: "declined", label: "Declined" },
         ]}
       />
+      <DayBoard />
       {list.isError ? <ErrorNotice error={list.error} /> : null}
       {book.isError ? <ErrorNotice error={book.error} /> : null}
       {mark.isError ? <ErrorNotice error={mark.error} /> : null}

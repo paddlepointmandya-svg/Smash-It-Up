@@ -30,7 +30,7 @@ import {
   ymdIST,
 } from "../lib/format";
 import { useAvailability, useFacility } from "../lib/queries";
-import { mergeSlots } from "../lib/slots";
+import { REASON_LABEL, mergeSlots } from "../lib/slots";
 
 interface Receipt {
   reference: string;
@@ -78,13 +78,11 @@ export function RequestBooking() {
   useEffect(() => setCourtId(court?.id ?? ""), [court?.id]);
 
   const availability = useAvailability(date, duration, !!policy);
-  const free = useMemo(
-    () =>
-      mergeSlots(availability.data?.courts ?? [], courtId || null).filter(
-        (s) => s.available.length > 0,
-      ),
+  const all = useMemo(
+    () => mergeSlots(availability.data?.courts ?? [], courtId || null).filter((s) => s.options.some((o) => o.slot.reason !== "past")),
     [availability.data, courtId],
   );
+  const free = all.filter((s) => s.available.length > 0);
   const chosen = free.find((s) => s.start_at === start) ?? null;
   // A time that was picked and then taken (or a day/duration change) drops out of the list: clear it.
   useEffect(() => {
@@ -298,7 +296,7 @@ export function RequestBooking() {
                   ? "Loading times…"
                   : free.length === 0
                     ? `No free times on ${formatDay(date)}. Try another day, or call us.`
-                    : undefined
+                    : `${free.length} free · ${all.length - free.length} already booked (greyed out)`
               }
             >
               {(p) => (
@@ -311,14 +309,18 @@ export function RequestBooking() {
                   <option value="">
                     {free.length ? "Choose a time" : "No free times"}
                   </option>
-                  {free.map((s) => (
-                    <option key={s.start_at} value={s.start_at}>
-                      {formatRange(s.start_at, s.end_at)}
-                      {s.price_paise !== null
-                        ? ` · ${formatPaise(s.price_paise)}`
-                        : ""}
-                    </option>
-                  ))}
+                  {all.map((s) => {
+                    const open = s.available.length > 0;
+                    const why = REASON_LABEL[s.options[0]?.slot.reason ?? ""] ?? "Booked";
+                    return (
+                      <option key={s.start_at} value={s.start_at} disabled={!open}>
+                        {formatRange(s.start_at, s.end_at)}
+                        {open
+                          ? `${s.price_paise !== null ? ` · ${formatPaise(s.price_paise)}` : ""}${!courtId && s.options.length > 1 && s.available.length < s.options.length ? ` · ${s.available.length} court left` : ""}`
+                          : ` · ${why}`}
+                      </option>
+                    );
+                  })}
                 </Select>
               )}
             </Field>
