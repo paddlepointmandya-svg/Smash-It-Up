@@ -54,3 +54,24 @@ class BookIn(BaseModel):
 
 class RequestCount(BaseModel):
     new: int
+
+
+class LookupIn(BaseModel):
+    # In the body, never the query string: a phone number should not end up in logs or browser history.
+    phone: str = Field(min_length=6, max_length=20)
+
+
+class LookupRowOut(BaseModel):
+    kind: Literal["booking", "request"]
+    reference: str
+    court_name: str | None
+    start_at: datetime
+    end_at: datetime
+    duration_minutes: int
+    status: str
+    due_paise: int | None
+
+
+class LookupOut(BaseModel):
+    phone_masked: str
+    rows: list[LookupRowOut]

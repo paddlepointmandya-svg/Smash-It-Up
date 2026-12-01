@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import uuid
+from dataclasses import dataclass
 from datetime import datetime, timedelta
 
 from sqlalchemy import func, select
@@ -236,3 +237,111 @@ def book(db: Session, facility: Facility, request_id: uuid.UUID, principal: Prin
         details={"reference": req.reference, "booking_reference": booking.reference, "court_id": str(booking.court_id)},
     )
     return req, booking
+
+
+MAX_LOOKUPS_PER_PHONE_HOUR = 12
+MAX_LOOKUPS_PER_IP_HOUR = 40
+
+
+@dataclass
+class LookupRow:
+    kind: str  # "booking" (we hold the court) or "request" (waiting for the desk to call)
+    reference: str
+    court_name: str | None
+    start_at: datetime
+    end_at: datetime
+    duration_minutes: int
+    status: str
+    due_paise: int | None
+
+
+def lookup_by_phone(db: Session, facility: Facility, phone: str) -> list[LookupRow]:
+    """Everything coming up for this number: confirmed bookings and requests the desk hasn't handled yet.
+
+    No OTP (ADR-027), so this deliberately returns only what the player needs to recognise their own slot —
+    no name, no history, no other customer data — and every attempt is counted against the limits above.
+    """
+    from app.modules.booking_requests.models import BookingLookup
+    from app.modules.bookings.models import Booking
+    from app.modules.commerce.models import Sale
+    from app.modules.customers.models import Customer
+    from app.modules.facilities.models import Court
+
+    phone_e164 = normalize_phone(phone)
+    now = clock.now()
+    ctx = current()
+    ip = ctx.ip if ctx else None
+    db.execute(select(func.pg_advisory_xact_lock(func.hashtext("booking_lookup:" + phone_e164))))
+    hour_ago = now - timedelta(hours=1)
+    by_phone = db.scalar(
+        select(func.count())
+        .select_from(BookingLookup)
+        .where(BookingLookup.phone_e164 == phone_e164, BookingLookup.created_at > hour_ago)
+    )
+    if (by_phone or 0) >= MAX_LOOKUPS_PER_PHONE_HOUR:
+        raise RateLimited("Too many checks. Try again later, or call us.", code="too_many_requests", retry_after=3600)
+    if ip:
+        by_ip = db.scalar(
+            select(func.count())
+            .select_from(BookingLookup)
+            .where(BookingLookup.ip == ip, BookingLookup.created_at > hour_ago)
+        )
+        if (by_ip or 0) >= MAX_LOOKUPS_PER_IP_HOUR:
+            raise RateLimited("Too many checks from this network.", code="too_many_requests", retry_after=3600)
+
+    rows: list[LookupRow] = []
+    for booking, court_name, total, paid in db.execute(
+        select(Booking, Court.name, Sale.total_paise, Sale.paid_paise)
+        .join(Customer, Customer.id == Booking.customer_id)
+        .join(Court, Court.id == Booking.court_id)
+        .outerjoin(Sale, Sale.id == Booking.sale_id)
+        .where(
+            Booking.facility_id == facility.id,
+            Customer.phone_e164 == phone_e164,
+            Booking.status.in_(("confirmed", "checked_in")),
+            Booking.end_at >= now,
+        )
+        .order_by(Booking.start_at)
+        .limit(20)
+    ).all():
+        due = max(0, int(total) - int(paid)) if total is not None and paid is not None else None
+        rows.append(
+            LookupRow(
+                kind="booking",
+                reference=booking.reference,
+                court_name=court_name,
+                start_at=booking.start_at,
+                end_at=booking.end_at,
+                duration_minutes=booking.duration_minutes,
+                status=booking.status,
+                due_paise=due,
+            )
+        )
+    for req, court_name in db.execute(
+        select(BookingRequest, Court.name)
+        .outerjoin(Court, Court.id == BookingRequest.court_id)
+        .where(
+            BookingRequest.facility_id == facility.id,
+            BookingRequest.phone_e164 == phone_e164,
+            BookingRequest.status.in_(OPEN_REQUEST_STATUSES),
+            BookingRequest.end_at >= now,
+        )
+        .order_by(BookingRequest.start_at)
+        .limit(20)
+    ).all():
+        rows.append(
+            LookupRow(
+                kind="request",
+                reference=req.reference,
+                court_name=court_name,
+                start_at=req.start_at,
+                end_at=req.end_at,
+                duration_minutes=req.duration_minutes,
+                status=req.status,
+                due_paise=req.quoted_price_paise,
+            )
+        )
+    rows.sort(key=lambda r: r.start_at)
+    db.add(BookingLookup(facility_id=facility.id, phone_e164=phone_e164, ip=ip, found=len(rows)))
+    db.flush()
+    return rows
