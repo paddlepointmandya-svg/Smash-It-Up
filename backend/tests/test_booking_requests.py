@@ -106,6 +106,17 @@ def test_past_slot_refused(client, owner):
     assert r.status_code in (409, 422)
 
 
+def test_book_it_can_take_money_at_the_desk(client, owner):
+    client.post(PUB, json=_body())
+    rid = client.get(ADM, headers=owner).json()[0]["id"]
+    r = client.post(f"{ADM}/{rid}/book", json={"payment_method": "upi", "payment_reference": "UTR123"}, headers=owner)
+    assert r.status_code == 200, r.text
+    ref = r.json()["booking_reference"]
+    rows = client.get("/api/v1/admin/bookings", headers=owner).json()
+    row = next(b for b in (rows if isinstance(rows, list) else rows.get("items", [])) if b["reference"] == ref)
+    assert row["status"] == "confirmed" and row["balance_paise"] == 0 and row["paid_paise"] == 40_000
+
+
 LOOKUP = "/api/v1/public/facilities/smash-it-up/my-bookings"
 
 

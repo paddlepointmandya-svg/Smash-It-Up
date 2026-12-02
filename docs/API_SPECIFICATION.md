@@ -116,7 +116,7 @@ Base URL: `/api/v1` · JSON only · interactive schema at `/api/docs` (OpenAPI 3
 | GET | `/admin/booking-requests?status=open\|new\|contacted\|booked\|declined` | [`bookings.view`] desk inbox, soonest first; open rows carry `slot_free` (is the asked time still free now) |
 | GET | `/admin/booking-requests/count` | [`bookings.view`] `{new}` for the menu badge |
 | POST | `/admin/booking-requests/{id}/mark` | [`bookings.create`] `{status: contacted\|declined, staff_note?}` |
-| POST | `/admin/booking-requests/{id}/book` | [`bookings.create`] `{court_id?}` → creates the confirmed booking (source `phone`, pay later), returns the request with `booking_reference` |
+| POST | `/admin/booking-requests/{id}/book` | [`bookings.create`] `{court_id?, payment_method?: cash\|upi\|card\|pay_later (default pay_later), payment_reference?}` → creates the confirmed booking (source `phone`); a paid method records the desk payment in the same transaction (needs `payments.collect`), returns the request with `booking_reference` |
 | GET | `/admin/finance/summary?start&end` | [`reports.view`] money in by method, refunds out, expenses by category, what was sold by stream, net, owed to us, deposits held |
 | GET | `/admin/finance/owed` | [`reports.view`] sales still short of their total (pay-later bookings, unpaid counter sales) |
 | GET/POST | `/admin/finance/expenses` | [`reports.view`] / [`expenses.manage`] list or record money out; `from_drawer` (cash only) decides whether it affects the nightly count |

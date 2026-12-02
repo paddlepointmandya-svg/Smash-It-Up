@@ -50,6 +50,9 @@ class MarkIn(BaseModel):
 
 class BookIn(BaseModel):
     court_id: uuid.UUID | None = None
+    # Money taken at the desk when the booking is made; None / pay_later = collect later.
+    payment_method: Literal["cash", "upi", "card", "pay_later"] = "pay_later"
+    payment_reference: str | None = Field(default=None, max_length=120)
 
 
 class RequestCount(BaseModel):

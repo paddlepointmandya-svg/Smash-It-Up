@@ -144,6 +144,14 @@ def mark_request(
 def book_request(
     request_id: uuid.UUID, body: BookIn, db: DbSession, facility: CurrentFacility, principal: Perm("bookings.create")
 ) -> RequestOut:
-    req, _booking = service.book(db, facility, request_id, principal, court_id=body.court_id)
+    req, _booking = service.book(
+        db,
+        facility,
+        request_id,
+        principal,
+        court_id=body.court_id,
+        payment_method=body.payment_method,
+        payment_reference=body.payment_reference,
+    )
     db.commit()
     return _out(db, facility, [req])[0]

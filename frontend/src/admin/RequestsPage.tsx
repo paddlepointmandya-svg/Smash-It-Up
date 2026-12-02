@@ -7,6 +7,7 @@ import {
   EmptyState,
   ErrorNotice,
   Pill,
+  Select,
   Skeleton,
   Tabs,
   buttonClass,
@@ -24,6 +25,7 @@ import {
   formatRange,
 } from "../lib/format";
 
+type PayMethod = "cash" | "upi" | "card" | "pay_later";
 type Filter = "open" | "booked" | "declined";
 
 const STATUS_TONE = {
@@ -54,11 +56,15 @@ export function RequestsPage() {
   });
   const done = () => qc.invalidateQueries({ queryKey: ["admin"] });
   const book = useMutation({
-    mutationFn: (v: { id: string; courtId: string | null }) =>
+    mutationFn: (v: {
+      id: string;
+      courtId: string | null;
+      method: PayMethod;
+    }) =>
       api<BookingRequest>(`/admin/booking-requests/${v.id}/book`, {
         method: "POST",
         audience: "staff",
-        body: { court_id: v.courtId },
+        body: { court_id: v.courtId, payment_method: v.method },
       }),
     onSuccess: (r) => {
       toast({
@@ -121,7 +127,9 @@ export function RequestsPage() {
             <RequestCard
               r={r}
               busy={book.isPending || mark.isPending}
-              onBook={(courtId) => book.mutate({ id: r.id, courtId })}
+              onBook={(courtId, method) =>
+                book.mutate({ id: r.id, courtId, method })
+              }
               onMark={(status) => mark.mutate({ id: r.id, status })}
             />
           </li>
@@ -139,10 +147,11 @@ function RequestCard({
 }: {
   r: BookingRequest;
   busy: boolean;
-  onBook: (courtId: string | null) => void;
+  onBook: (courtId: string | null, method: PayMethod) => void;
   onMark: (s: "contacted" | "declined") => void;
 }) {
   const open = r.status === "new" || r.status === "contacted";
+  const [method, setMethod] = useState<PayMethod>("pay_later");
   const when = `${formatDay(r.start_at)}, ${formatRange(r.start_at, r.end_at)}`;
   return (
     <Card className="flex flex-col gap-3 p-4">
@@ -194,6 +203,17 @@ function RequestCard({
             <MessageCircle className="size-4" aria-hidden /> WhatsApp
           </a>
           <span className="grow" />
+          <Select
+            aria-label="Payment"
+            value={method}
+            onChange={(e) => setMethod(e.target.value as PayMethod)}
+            className="!w-auto"
+          >
+            <option value="pay_later">Pay later</option>
+            <option value="cash">Paid · Cash</option>
+            <option value="upi">Paid · UPI</option>
+            <option value="card">Paid · Card</option>
+          </Select>
           <Button
             variant="ghost"
             disabled={busy}
@@ -203,7 +223,7 @@ function RequestCard({
           </Button>
           <Button
             disabled={busy || r.slot_free === false}
-            onClick={() => onBook(null)}
+            onClick={() => onBook(null, method)}
           >
             Book it
           </Button>
