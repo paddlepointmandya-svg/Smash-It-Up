@@ -1,10 +1,12 @@
 import { useMutation, useQueryClient } from "@tanstack/react-query";
 import { clsx } from "clsx";
-import { CircleCheck, Search } from "lucide-react";
+import { CircleCheck, MessageCircle, Search } from "lucide-react";
 import { type ReactNode, useEffect, useMemo, useState } from "react";
 import { Link, useSearchParams } from "react-router";
-import { Button, ButtonLink, Card, ErrorNotice, Field, Input, PhoneInput, Skeleton, normalizeIndianPhone } from "../design-system";
+import { Button, ButtonLink, Card, ErrorNotice, Field, Input, PhoneInput, Skeleton, buttonClass, normalizeIndianPhone } from "../design-system";
 import { api, can, newIdempotencyKey, useSession } from "../lib/api";
+import { waLink } from "../lib/contact";
+import { bookingMessage } from "../lib/messages";
 import { addDays, courtLabel, dayLabel, durationLabel, formatPaise, formatRange, formatTime, rupeesToPaise, ymdIST } from "../lib/format";
 import { useAdminAvailability, useCustomerSearch, useFacility } from "../lib/queries";
 import { currentOrNextSlot } from "../lib/slots";
@@ -130,6 +132,16 @@ export function WalkInPage() {
               >
                 Check in now
               </Button>
+            ) : null}
+            {created.customer_phone ? (
+              <a
+                className={buttonClass("secondary", "md")}
+                href={waLink(created.customer_phone, bookingMessage("confirmed", created))}
+                target="_blank"
+                rel="noreferrer"
+              >
+                <MessageCircle className="size-4" aria-hidden /> Send confirmation
+              </a>
             ) : null}
             <Button variant="secondary" onClick={reset}>
               New walk-in

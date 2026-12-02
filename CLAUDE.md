@@ -14,6 +14,8 @@ Repo: `paddlepointmandya-svg/smash-it-up` (public — never commit secrets). Wor
 - ✅ My bookings by phone, no OTP (ADR-027; rate-limited via `booking_lookups`); OTP returns with online payment
 - ✅ Pickleball (ADR-028; migration 0009): sport is per-court data, wording derived (`sportLabel`/`courtLabel`/
   `courtsLine`), court glyph draws per sport, paddles added beside rackets; badminton later = a setting, not a rename
+- ✅ WhatsApp step 1 (ADR-029): desk sends confirmation/reminder/cancellation via `wa.me` with the text pre-written
+  (`lib/messages.ts` — one source of words, so Cloud API templates can match it later). Free, no Meta account
 - ⏭ Phase 4: Razorpay adapter (test mode), receipts PDF, cash drawer (reconciles against settled refunds)
 - ✅ Pushed; PR #1. CodeRabbit: 12 findings fixed. Go-live path: Render free + Neon free (`render.yaml`, root `Dockerfile`, DEPLOYMENT_GUIDE §0); online self-booking off until Razorpay
 - Roadmap: `docs/IMPLEMENTATION_ROADMAP.md` · Decisions: `docs/DECISION_LOG.md`
