@@ -137,3 +137,21 @@ Reception sells, rents, takes equipment back and reports damage. Repairs, restri
 - Equipment vocabulary covers both: paddles and rackets are separate kinds, "due for service" replaces "due for
   restring", and the expense category reads "Balls and shuttles".
 
+### ADR-029 — WhatsApp in two steps: one-tap from the desk now, Cloud API when it earns its cost
+- **Why two steps:** the official WhatsApp Business (Cloud) API is free to *access* but charges per delivered
+  template message — in India roughly ₹0.115 for a "utility" message such as a booking confirmation, and it needs
+  Meta business verification, a phone number that is **not** on the normal WhatsApp app, and every message shape
+  pre-approved as a template. None of that is needed to start talking to players today.
+- **Step 1 (shipped, free):** the desk sends from the venue's own WhatsApp. `bookingMessage()` writes the text —
+  confirmation, reminder, cancellation — and a `wa.me` link opens WhatsApp with it ready; staff press send.
+  Buttons live on the booking drawer, the walk-in success screen and the Requests inbox. No account, no cost,
+  no approval, and it works from the counter phone. The cost is a human tap.
+- **Step 2 (not built):** a `WhatsAppCloudNotifier` behind the existing `Notifier` protocol
+  (`notification_provider` setting), sending the same words as approved utility templates, driven by a
+  transactional outbox so a failed send is retried and never lost. Prerequisites are the owner's, not ours:
+  a spare number, Meta verification, approved templates and a payment method on the WhatsApp account.
+- **The text lives in one place on purpose.** A Meta template has to match what is already sent word for word, so
+  step 2 registers `bookingMessage()`'s output rather than inventing new copy.
+- Unofficial libraries (whatsapp-web.js, Baileys) are rejected: they drive a personal account against WhatsApp's
+  terms and risk the venue's number being banned — the number the whole business runs on.
+

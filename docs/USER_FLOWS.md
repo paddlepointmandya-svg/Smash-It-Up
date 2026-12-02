@@ -94,6 +94,9 @@ The hold expired at 18:10 and the payment was captured at 18:11:
 - money arriving for a booking that was meanwhile **cancelled** refunds only that payment — an earlier "no refund" decision stands;
 - a duplicate capture (abandoned first checkout) is refunded; the booking stays `paid` and can be checked in.
 
+### F14 — Desk sends a WhatsApp message (free, one tap)
+Admin → Bookings → open a booking → **Send confirmation** / **Send reminder** (or **Send cancellation** on a cancelled booking). WhatsApp opens with the message written — court, day, time, reference and what is left to pay — and the staff member presses send, so it comes from the venue's own number. The walk-in success screen has the same button, and the Requests inbox already had one. A booking with no phone says so instead. Automatic sending needs the Cloud API (ADR-029).
+
 ### F13 — Player checks their own slots (no code)
 `/my-bookings` while online booking is off: type the number you booked with → upcoming bookings and open requests, each with day, time, court, duration, status ("Booked" / "We'll call you") and what is left to pay at the desk. No one-time code, no name shown, no past bookings. Changes and cancellations go through Call / WhatsApp. Too many checks from one number or network → "Too many checks. Try again later, or call us." When online payment goes live the signed-in page (pay, cancel) returns automatically.
 

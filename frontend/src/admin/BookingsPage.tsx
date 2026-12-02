@@ -1,7 +1,10 @@
+import { MessageCircle } from "lucide-react";
 import { useEffect, useState } from "react";
 import { useSearchParams } from "react-router";
-import { Button, Card, Dialog, EmptyState, ErrorNotice, Field, Input, Notice, Select, Skeleton, StatusPill } from "../design-system";
+import { Button, Card, Dialog, EmptyState, ErrorNotice, Field, Input, Notice, Select, Skeleton, StatusPill, buttonClass } from "../design-system";
 import { can, useSession } from "../lib/api";
+import { waLink } from "../lib/contact";
+import { MESSAGE_LABEL, type MessageKind, bookingMessage } from "../lib/messages";
 import { courtLabel, formatDateTime, formatDay, formatPaise, formatRange, ymdIST } from "../lib/format";
 import { useAdminBooking, useAdminBookings, useAdminRefunds } from "../lib/queries";
 import { friendlyError } from "../lib/errors";
@@ -148,6 +151,33 @@ function PendingRefunds({ onOpen, onSettle }: { onOpen: (bookingId: string) => v
   );
 }
 
+/**
+ * One tap opens WhatsApp with the message already written, so the desk sends it from the venue's own number.
+ * Free and instant — no Meta account, no templates. Automatic sending is ADR-029, and it reuses this text.
+ */
+function WhatsAppRow({ b }: { b: AdminBooking }) {
+  if (!b.customer_phone) {
+    return <p className="text-sm text-fog">No phone on this booking, so there is nothing to message.</p>;
+  }
+  const kinds: MessageKind[] = b.status === "cancelled" ? ["cancelled"] : ["confirmed", "reminder"];
+  return (
+    <div className="flex flex-wrap items-center gap-2">
+      {kinds.map((kind) => (
+        <a
+          key={kind}
+          className={buttonClass("secondary", "md")}
+          href={waLink(b.customer_phone!, bookingMessage(kind, b))}
+          target="_blank"
+          rel="noreferrer"
+        >
+          <MessageCircle className="size-4" aria-hidden /> {MESSAGE_LABEL[kind]}
+        </a>
+      ))}
+      <span className="text-sm text-fog">Opens WhatsApp with the message ready — you press send.</span>
+    </div>
+  );
+}
+
 function BookingDetail({
   id,
   onClose,
@@ -200,6 +230,7 @@ function BookingDetail({
             </div>
           </div>
           <BookingActions b={b} onDialog={onDialog} />
+          <WhatsAppRow b={b} />
           {b.cancel_reason ? <p className="text-mist">Cancelled: {b.cancel_reason}</p> : null}
           <div className="grid gap-4 md:grid-cols-2">
             <div>
