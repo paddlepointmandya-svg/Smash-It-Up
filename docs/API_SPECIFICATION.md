@@ -53,6 +53,7 @@ Base URL: `/api/v1` · JSON only · interactive schema at `/api/docs` (OpenAPI 3
 | GET | `/public/facilities/{slug}/availability?date=&duration_minutes=&court_id=` | per court: `slots[{start_at,end_at,available,reason,price_paise,labels}]` + `occupancy[{start_at,end_at,kind}]` (no PII) |
 | GET | `/public/facilities/{slug}/court-status` | per court: `state` (`available`\|`in_use`\|`maintenance`\|`closed`), `until`, `next_free_at` |
 | GET | `/public/qr/{code}` | resolves a printed QR → `{kind, facility_slug, court_id, court_slug}`; counts the scan |
+| POST | `/public/facilities/{slug}/my-bookings` | `{phone}` → `{phone_masked, rows[]}`: this number's upcoming bookings and open requests. No auth (ADR-027); rate-limited 12/phone/hour and 40/IP/hour → 429. Returns no name or history |
 | POST | `/public/facilities/{slug}/booking-requests` | `{name, phone, start_at, duration_minutes, court_id?, note?, source?}` → `{reference, start_at, end_at, duration_minutes, court_name, quoted_price_paise}` (201). Does not hold the court; 409 `slot_unavailable` if not free now; 429 `too_many_requests` |
 | GET | `/public/bookings/{reference}?k=` | signed-link booking summary (masked phone) |
 | GET | `/public/bookings/{reference}/qr.svg?k=` | booking QR image |

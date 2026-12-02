@@ -112,3 +112,14 @@ Reception sells, rents, takes equipment back and reports damage. Repairs, restri
   existing roles even after `BOOTSTRAP_OWNER_PASSWORD` has been removed.
 - Deferred: supplier bills and purchase orders, GST handling, per-staff cash shifts (one drawer today).
 
+### ADR-027 — "My bookings" by phone number alone, no one-time code
+- **Why:** while online payment is off there is nothing to authorise, so a code is pure friction: the player
+  only wants to see the slot they asked for. The code comes back when money moves (Phase 4 pays through OTP).
+- **The trade-off, stated plainly:** anyone who types a number sees that number's upcoming court times. We accept
+  it for a two-court venue, and keep the blast radius small: upcoming slots only (no history), no name, no other
+  customer data, and nothing that confirms *who* the number belongs to.
+- **Enumeration is rate-limited** by `booking_lookups` (one row per attempt, recorded even when nothing is found,
+  so a miss costs the prober the same as a hit): 12 per phone per hour, 40 per IP per hour → `429`.
+- The phone travels in the **request body**, never the query string, so it stays out of logs and browser history.
+- Signed-in "My bookings" (cancel, pay) is unchanged and returns automatically once `ONLINE_BOOKING_ENABLED` is on.
+

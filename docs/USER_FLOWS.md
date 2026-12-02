@@ -94,6 +94,9 @@ The hold expired at 18:10 and the payment was captured at 18:11:
 - money arriving for a booking that was meanwhile **cancelled** refunds only that payment — an earlier "no refund" decision stands;
 - a duplicate capture (abandoned first checkout) is refunded; the booking stays `paid` and can be checked in.
 
+### F13 — Player checks their own slots (no code)
+`/my-bookings` while online booking is off: type the number you booked with → upcoming bookings and open requests, each with day, time, court, duration, status ("Booked" / "We'll call you") and what is left to pay at the desk. No one-time code, no name shown, no past bookings. Changes and cancellations go through Call / WhatsApp. Too many checks from one number or network → "Too many checks. Try again later, or call us." When online payment goes live the signed-in page (pay, cancel) returns automatically.
+
 ### F12 — Money (owner) and the nightly cash count (reception)
 Admin → **Money** [`reports.view`]: pick Today / Last 7 days / This month → money in, money out (expenses + refunds), what's left over; how they paid, what was sold, what it went on; rental deposits and pending refunds flagged as "money that isn't ours"; **Expenses** (add, or cancel with a reason — entries are never deleted, and a cash expense can be marked as paid from the owner's pocket rather than the drawer); **Still to collect** lists pay-later bookings and unpaid sales. **Download for the accountant** gives one CSV of every rupee in and out.
 Admin → **Close the day** [`cash.close`, reception included]: the page shows what the drawer should hold (float + cash taken − cash refunded − cash paid from the drawer), the desk counts and types the total, and any difference needs a one-line note. Once closed, a drawer-cash expense on that date is refused; the owner can **Correct** a saved count, and the old figures stay in the audit log.
