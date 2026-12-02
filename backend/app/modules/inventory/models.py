@@ -21,7 +21,8 @@ from app.models.base import Base, Timestamps, UUIDPk, check_in
 
 PRODUCT_CATEGORIES = ("shuttles", "equipment", "accessories", "drinks", "snacks", "other")
 MOVEMENT_KINDS = ("opening", "purchase", "sale", "return", "adjustment", "count", "damaged")
-ASSET_KINDS = ("racket", "shoes", "net", "machine", "other")
+# "racket" stays for the badminton courts that are planned; a pickleball paddle is its own kind.
+ASSET_KINDS = ("paddle", "racket", "shoes", "net", "machine", "other")
 # available = in the store room, ready; damaged = reported, waiting for repair; in_repair = with the stringer/repairer.
 ASSET_STATUSES = ("available", "rented", "damaged", "in_repair", "retired")
 ASSET_EVENT_KINDS = (

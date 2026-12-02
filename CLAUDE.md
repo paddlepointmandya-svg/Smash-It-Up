@@ -12,6 +12,8 @@ Repo: `paddlepointmandya-svg/smash-it-up` (public — never commit secrets). Wor
 - ✅ Money (ADR-026; `tests/test_finance.py`): cash-basis reports, expenses (void, not delete), what's owed, nightly
   cash count with a snapshotted expectation, CSV export; `docker-entrypoint.sh` syncs RBAC so new permissions land
 - ✅ My bookings by phone, no OTP (ADR-027; rate-limited via `booking_lookups`); OTP returns with online payment
+- ✅ Pickleball (ADR-028; migration 0009): sport is per-court data, wording derived (`sportLabel`/`courtLabel`/
+  `courtsLine`), court glyph draws per sport, paddles added beside rackets; badminton later = a setting, not a rename
 - ⏭ Phase 4: Razorpay adapter (test mode), receipts PDF, cash drawer (reconciles against settled refunds)
 - ✅ Pushed; PR #1. CodeRabbit: 12 findings fixed. Go-live path: Render free + Neon free (`render.yaml`, root `Dockerfile`, DEPLOYMENT_GUIDE §0); online self-booking off until Razorpay
 - Roadmap: `docs/IMPLEMENTATION_ROADMAP.md` · Decisions: `docs/DECISION_LOG.md`
@@ -50,6 +52,7 @@ the suite drops/recreates the `public` schema of that DB and migrates from empty
   Never lock a court after a booking (raise `concurrent_update`; webhooks retry it via `TRANSIENT_CODES`).
 
 ## Smash It Up business rules (owner-confirmed 2026-11-29; `app/seed_venue.py`, `tests/test_business_rules.py`)
+Courts are **pickleball** (`courts.sport`; badminton planned — never hard-code a sport in copy).
 Open 05:00–23:00 every day · bookings 60/90/120 min (minimum 1 h) · cancel ≥ 24 h before start → 60% refund, later
 → no refund but players may still cancel until the start · online reschedule closes at 24 h · ₹400/h flat (admin-editable).
 

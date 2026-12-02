@@ -138,7 +138,7 @@ Base URL: `/api/v1` · JSON only · interactive schema at `/api/docs` (OpenAPI 3
 **Booking (customer view)**
 ```json
 {"id":"…","reference":"SIU-7K4Q9M","status":"confirmed","payment_status":"paid","source":"qr",
- "court":{"id":"…","name":"Badminton Court 1","slug":"court-1"},
+ "court":{"id":"…","name":"Court 1","slug":"court-1","sport":"pickleball"},
  "start_at":"…","end_at":"…","duration_minutes":60,
  "total_paise":60000,"paid_paise":60000,"balance_paise":0,"refund_due_paise":0,"refund_pending_paise":0,
  "hold_expires_at":null,"view_url":"https://…/booking/SIU-7K4Q9M?k=…",

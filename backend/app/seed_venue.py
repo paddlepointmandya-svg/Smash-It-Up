@@ -1,4 +1,7 @@
-"""Venue defaults for Smash It Up: 2 badminton courts, hours, pricing, policy, QR codes.
+"""Venue defaults for Smash It Up: 2 pickleball courts, hours, pricing, policy, QR codes.
+
+The sport lives on each court (``courts.sport``), never in the wording: badminton courts are planned, and adding
+them must not mean another rename. Court names stay plain ("Court 1") so the sport can change under them.
 
 Confirmed by the owner (2026-11-29): open 05:00–23:00 every day; bookings of at least 1 hour; cancelling 24 h or more
 before the start refunds 60 %, later cancellations refund nothing (customers may still cancel to free the court).
@@ -35,8 +38,8 @@ def seed_venue(db: Session, facility: Facility) -> list[str]:
                 facility_id=facility.id,
                 code=f"C{i}",
                 slug=f"court-{i}",
-                name=f"Badminton Court {i}",
-                sport="badminton",
+                name=f"Court {i}",
+                sport="pickleball",
                 display_order=i,
             )
             db.add(court)

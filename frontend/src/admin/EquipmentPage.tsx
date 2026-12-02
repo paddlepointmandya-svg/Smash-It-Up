@@ -57,7 +57,7 @@ export function EquipmentPage() {
         <div>
           <h1 className="display text-5xl">Equipment</h1>
           <p className="text-mist">
-            Rackets and shoes for rent, plus nets and machines. Every tag, every
+            Paddles, rackets and shoes for rent, plus nets and machines. Every tag, every
             repair, one place.
           </p>
         </div>
@@ -145,7 +145,7 @@ function OutNow({ onRent }: { onRent: () => void }) {
         title="Nothing is rented out"
         action={<Button onClick={onRent}>Rent out</Button>}
       >
-        When a player borrows a racket or shoes, it shows here until it comes
+        When a player borrows a paddle or shoes, it shows here until it comes
         back.
       </EmptyState>
     );
@@ -578,8 +578,8 @@ function Register() {
       </div>
       {!assets.data.length ? (
         <EmptyState title="Your register is empty">
-          Tag every racket, pair of shoes, net and machine (R-01, R-02…) and add
-          them here. Use “Add a batch” to add 10 rackets at once.
+          Tag every paddle, racket, pair of shoes, net and machine (P-01, P-02…) and add
+          them here. Use “Add a batch” to add 10 paddles at once.
         </EmptyState>
       ) : !shown.length ? (
         <p className="text-mist">Nothing here.</p>
@@ -591,8 +591,9 @@ function Register() {
             </h2>
             <ul className="flex flex-col gap-2">
               {items.map((a) => {
+                // Paddles need a grip check, rackets a restring; both are "due for service".
                 const due =
-                  a.kind === "racket" &&
+                  (a.kind === "paddle" || a.kind === "racket") &&
                   a.rentals_since_service >= SERVICE_AFTER_RENTALS;
                 return (
                   <Card
@@ -614,7 +615,7 @@ function Register() {
                     <div className="flex flex-wrap items-center gap-2">
                       {due ? (
                         <Pill tone="warn">
-                          Due for restring ({a.rentals_since_service} rentals)
+                          Due for service ({a.rentals_since_service} rentals)
                         </Pill>
                       ) : null}
                       <Pill tone={STATUS_TONE[a.status]}>
@@ -773,7 +774,7 @@ function ManageAsset({
                   />
                 )}
               </Field>
-              <Field label="Cost ₹ (repairs, restringing)">
+              <Field label="Cost ₹ (repairs, restringing, grips)">
                 {(p) => (
                   <Input
                     {...p}
@@ -857,7 +858,7 @@ function AddAssets({
     start: "1",
     count: "10",
     name: existing?.name ?? "",
-    kind: existing?.kind ?? "racket",
+    kind: existing?.kind ?? "paddle",
     rate: rupees(existing?.rate_paise) || (existing ? "0" : "50"),
     deposit: rupees(existing?.deposit_paise) || (existing ? "0" : "500"),
     cost: rupees(existing?.purchase_cost_paise),

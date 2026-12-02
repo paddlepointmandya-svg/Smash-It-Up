@@ -123,3 +123,17 @@ Reception sells, rents, takes equipment back and reports damage. Repairs, restri
 - The phone travels in the **request body**, never the query string, so it stays out of logs and browser history.
 - Signed-in "My bookings" (cancel, pay) is unchanged and returns automatically once `ONLINE_BOOKING_ENABLED` is on.
 
+### ADR-028 — The sport is data, and the wording follows it
+- **Why:** the two courts are pickleball now and badminton is planned alongside them. A find-and-replace would have
+  to be undone the day badminton arrives, so nothing in the code names the sport.
+- `courts.sport` already existed; migration 0009 flips the column default to `pickleball`, adds `paddle` to the
+  rental-asset kinds (rackets stay, for the badminton courts to come) and relabels **this venue's** courts —
+  scoped to `facility.slug = 'smash-it-up'` and only rows still marked `badminton`, so a badminton court added
+  deliberately later is never touched. Court names lose the sport ("Badminton Court 1" → "Court 1").
+- The front end derives everything: `sportLabel()`, `courtLabel()` (strips a leading sport from older names) and
+  `courtsLine()` ("Two pickleball courts" only while every court shares one sport). `CourtGlyph` takes a `sport`
+  and draws the right markings — pickleball's 2.13 m non-volley zone, or badminton's service lines.
+- Each court's sport is editable in Admin → Courts, so adding badminton is a setting plus a court, not a release.
+- Equipment vocabulary covers both: paddles and rackets are separate kinds, "due for service" replaces "due for
+  restring", and the expense category reads "Balls and shuttles".
+

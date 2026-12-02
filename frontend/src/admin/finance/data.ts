@@ -78,7 +78,7 @@ export const CATEGORIES = [
   ["electricity", "Electricity"],
   ["water", "Water"],
   ["internet", "Internet"],
-  ["shuttles", "Shuttles"],
+  ["shuttles", "Balls and shuttles"],
   ["equipment", "Equipment"],
   ["maintenance", "Maintenance"],
   ["marketing", "Marketing"],

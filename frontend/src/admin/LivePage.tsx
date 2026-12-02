@@ -94,7 +94,7 @@ function CourtCard({ board, nowIso }: { board: CourtBoard; nowIso: string }) {
   return (
     <Card className="flex flex-col gap-4 p-5">
       <div className="flex items-start gap-4">
-        <CourtGlyph state={board.state} className="w-20 shrink-0 sm:w-24" />
+        <CourtGlyph state={board.state} sport={board.court.sport} className="w-20 shrink-0 sm:w-24" />
         <div className="flex min-w-0 flex-1 flex-col gap-1.5">
           <div className="flex flex-wrap items-center gap-2">
             <h2 className="scoreboard text-3xl">{board.court.name}</h2>

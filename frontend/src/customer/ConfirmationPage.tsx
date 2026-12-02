@@ -4,7 +4,7 @@ import { useEffect, useState } from "react";
 import { Link, useParams, useSearchParams } from "react-router";
 import { Button, Card, CourtGlyph, ErrorNotice, Spinner, StatusPill } from "../design-system";
 import { api, apiBlobUrl } from "../lib/api";
-import { durationLabel, formatDayLong, formatPaise, formatRange } from "../lib/format";
+import { courtLabel, durationLabel, formatDayLong, formatPaise, formatRange, sportLabel } from "../lib/format";
 import { downloadIcs } from "../lib/ics";
 import { useFacility } from "../lib/queries";
 import { paymentPillValue } from "../lib/refunds";
@@ -63,7 +63,7 @@ export function ConfirmationPage() {
   return (
     <div className="mx-auto flex max-w-lg flex-col gap-6">
       <header className="rise-in flex items-center gap-4">
-        <CourtGlyph state={confirmed ? "available" : "closed"} className="w-14 shrink-0" />
+        <CourtGlyph state={confirmed ? "available" : "closed"} sport={b.court.sport} className="w-14 shrink-0" />
         <div>
           <h1 className="display text-5xl">{confirmed ? "You're booked" : "Your booking"}</h1>
           <p className="text-mist">{b.court.name}</p>
@@ -126,7 +126,7 @@ export function ConfirmationPage() {
           onClick={() =>
             downloadIcs(`smash-it-up-${b.reference}.ics`, {
               uid: `${b.reference}@smashitup`,
-              title: `Badminton · ${b.court.name}`,
+              title: `${sportLabel(b.court.sport)} · ${courtLabel(b.court.name)}`,
               start: b.start_at,
               end: b.end_at,
               location: address || "Smash It Up",

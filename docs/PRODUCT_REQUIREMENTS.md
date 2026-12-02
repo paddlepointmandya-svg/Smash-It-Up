@@ -5,7 +5,7 @@
 | Product | Smash It Up CourtOS — sports facility operating system |
 | Business | Smash It Up, operated by **KVS Ventures** |
 | Tagline | *Play Hard. Stay Active.* |
-| Initial capacity | 1 venue · 2 badminton courts |
+| Initial capacity | 1 venue · 2 pickleball courts (badminton planned) |
 | Timezone / currency | Asia/Kolkata (IST) · INR (stored as integer paise) |
 | Status | v0.1 — Phase 0 baseline (2026-11-29) |
 
@@ -20,7 +20,7 @@ Court bookings today depend on calls, WhatsApp messages and memory. That causes 
 4. **One owner dashboard** for bookings, payments, inventory and revenue.
 5. **Expansion without rewrites**: more courts, more sports, more venues.
 
-> The Smash It Up logo already says *Pickleball · Badminton · Community*. The court model is sport-agnostic, so adding pickleball courts is a data change, not a code change.
+> The Smash It Up logo already says *Pickleball · Badminton · Community*. The court model is sport-agnostic (`courts.sport`), so the two courts became pickleball in migration 0009 and adding badminton courts later is a data change, not a code change (ADR-028). Wording is derived from the data — never hard-coded — so no rename is needed again.
 
 **Success metrics (first 90 days live)**
 - 0 overlapping confirmed bookings (hard invariant).

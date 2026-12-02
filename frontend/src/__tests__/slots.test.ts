@@ -2,8 +2,8 @@ import { describe, expect, it } from "vitest";
 import { currentOrNextSlot, groupByPeriod, mergeSlots, periodOf, pickOption } from "../lib/slots";
 import type { CourtAvailability, Slot } from "../lib/types";
 
-const c1 = { id: "c1", name: "Badminton Court 1", slug: "court-1" } as CourtAvailability["court"];
-const c2 = { id: "c2", name: "Badminton Court 2", slug: "court-2" } as CourtAvailability["court"];
+const c1 = { id: "c1", name: "Court 1", slug: "court-1" } as CourtAvailability["court"];
+const c2 = { id: "c2", name: "Court 2", slug: "court-2" } as CourtAvailability["court"];
 
 function slot(start: string, end: string, over: Partial<Slot> = {}): Slot {
   return { start_at: start, end_at: end, available: true, reason: null, price_paise: 60_000, labels: ["Peak"], ...over };

@@ -204,7 +204,7 @@ export function useRefreshInventory() {
 }
 
 export const CATEGORY_LABEL: Record<string, string> = {
-  shuttles: "Shuttles",
+  shuttles: "Balls and shuttles",
   equipment: "Equipment",
   accessories: "Accessories",
   drinks: "Drinks",
@@ -213,6 +213,7 @@ export const CATEGORY_LABEL: Record<string, string> = {
 };
 
 export const KIND_LABEL: Record<string, string> = {
+  paddle: "Paddles",
   racket: "Rackets",
   shoes: "Shoes",
   net: "Nets",
@@ -245,7 +246,7 @@ export const EVENT_LABEL: Record<string, string> = {
   lost: "Lost",
   sent_for_repair: "Sent for repair",
   repaired: "Repaired",
-  restrung: "Restrung",
+  restrung: "Restrung or re-gripped",
   retired: "Retired",
   back_in_service: "Back in service",
   note: "Note",
@@ -261,7 +262,7 @@ export const MOVEMENT_LABEL: Record<string, string> = {
   damaged: "Written off",
 };
 
-/** After this many rentals since the last restring/repair, a racket is flagged for service. */
+/** After this many rentals since the last service, a paddle or racket is flagged for a check. */
 export const SERVICE_AFTER_RENTALS = 25;
 
 export const PAY_METHODS = [

@@ -68,7 +68,7 @@ class BusinessSetting(UUIDPk, Base):
 
 
 class Court(UUIDPk, Timestamps, Base):
-    """A bookable resource. Sport-agnostic: badminton today, pickleball tomorrow (data, not code)."""
+    """A bookable resource. Sport-agnostic: pickleball today, badminton alongside it later (data, not code)."""
 
     __tablename__ = "courts"
     __table_args__ = (
@@ -82,7 +82,7 @@ class Court(UUIDPk, Timestamps, Base):
     code: Mapped[str] = mapped_column(String(16))
     slug: Mapped[str] = mapped_column(String(64))
     name: Mapped[str] = mapped_column(String(120))
-    sport: Mapped[str] = mapped_column(String(32), default="badminton", server_default="badminton")
+    sport: Mapped[str] = mapped_column(String(32), default="pickleball", server_default="pickleball")
     display_order: Mapped[int] = mapped_column(Integer, default=0, server_default=text("0"))
     is_active: Mapped[bool] = mapped_column(Boolean, default=True, server_default=text("true"))
     online_booking_enabled: Mapped[bool] = mapped_column(Boolean, default=True, server_default=text("true"))
