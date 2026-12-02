@@ -5,7 +5,7 @@ import { type ReactNode, useEffect, useMemo, useState } from "react";
 import { Link, useSearchParams } from "react-router";
 import { Button, ButtonLink, Card, ErrorNotice, Field, Input, PhoneInput, Skeleton, normalizeIndianPhone } from "../design-system";
 import { api, can, newIdempotencyKey, useSession } from "../lib/api";
-import { addDays, dayLabel, durationLabel, formatPaise, formatRange, formatTime, rupeesToPaise, ymdIST } from "../lib/format";
+import { addDays, courtLabel, dayLabel, durationLabel, formatPaise, formatRange, formatTime, rupeesToPaise, ymdIST } from "../lib/format";
 import { useAdminAvailability, useCustomerSearch, useFacility } from "../lib/queries";
 import { currentOrNextSlot } from "../lib/slots";
 import type { AdminBooking, Customer } from "../lib/types";
@@ -311,7 +311,7 @@ export function WalkInPage() {
           onClick={() => book.mutate()}
         >
           {slot && court
-            ? `Book ${court.court.name.replace("Badminton ", "")} · ${formatRange(slot.start_at, slot.end_at)} · ${formatPaise(price ?? 0)} ${method === "pay_later" ? "(pay later)" : method === "cash" ? "cash" : method.toUpperCase()}`
+            ? `Book ${courtLabel(court.court.name)} · ${formatRange(slot.start_at, slot.end_at)} · ${formatPaise(price ?? 0)} ${method === "pay_later" ? "(pay later)" : method === "cash" ? "cash" : method.toUpperCase()}`
             : "Pick a time"}
         </Button>
         {!customer && !name.trim() && !phone.trim() ? <p className="text-sm text-fog">Add a name or mobile number.</p> : null}

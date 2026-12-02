@@ -19,16 +19,7 @@ import {
 } from "../design-system";
 import { FACILITY_SLUG, api } from "../lib/api";
 import { DESK_PHONE, digitsOf, telLink, waLink } from "../lib/contact";
-import {
-  addDays,
-  dayLabel,
-  dayNumber,
-  durationLabel,
-  formatDay,
-  formatPaise,
-  formatRange,
-  ymdIST,
-} from "../lib/format";
+import { addDays, courtLabel, dayLabel, dayNumber, durationLabel, formatDay, formatPaise, formatRange, ymdIST } from "../lib/format";
 import { useAvailability, useFacility } from "../lib/queries";
 import { REASON_LABEL, mergeSlots } from "../lib/slots";
 
@@ -233,7 +224,7 @@ export function RequestBooking() {
                 { value: "any", label: "Any court" },
                 ...courts.map((c) => ({
                   value: c.slug,
-                  label: c.name.replace("Badminton ", ""),
+                  label: courtLabel(c.name),
                 })),
               ]}
             />
@@ -350,7 +341,7 @@ export function RequestBooking() {
                 value={note}
                 onChange={(e) => setNote(e.target.value)}
                 maxLength={500}
-                placeholder="Number of players, rackets needed…"
+                placeholder="Number of players, paddles needed…"
               />
             )}
           </Field>

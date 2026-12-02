@@ -4,7 +4,7 @@
 
 Customers scan a court QR code, pick a slot, verify their phone, pay and get a booking QR. Reception runs walk-ins,
 check-ins and counter payments from a live court board. The owner sees bookings and money in one place.
-Two badminton courts today; any number of courts, sports and venues tomorrow.
+Two pickleball courts today, badminton planned; any number of courts, sports and venues tomorrow.
 
 | Layer | Stack |
 |---|---|

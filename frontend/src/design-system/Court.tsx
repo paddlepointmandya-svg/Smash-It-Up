@@ -21,10 +21,21 @@ export function toneFor(state: string): CourtTone {
 }
 
 /**
- * Top-down badminton court drawn to real proportions (13.4 m × 6.1 m doubles court):
- * long-service lines 0.76 m from the back, short-service lines 1.98 m from the net.
+ * Top-down court drawn to real proportions. Pickleball and badminton share the same 13.4 m × 6.1 m outline, so
+ * only the markings differ: pickleball has a 2.13 m non-volley zone each side of the net and no singles
+ * sidelines; badminton has short-service lines 1.98 m from the net and long-service lines 0.76 m from the back.
  */
-export function CourtGlyph({ state, className, label }: { state: string; className?: string; label?: string }) {
+export function CourtGlyph({
+  state,
+  className,
+  label,
+  sport = "pickleball",
+}: {
+  state: string;
+  className?: string;
+  label?: string;
+  sport?: string;
+}) {
   const tone = toneFor(state);
   const stroke = STROKE[tone];
   const W = 61;
@@ -33,6 +44,7 @@ export function CourtGlyph({ state, className, label }: { state: string; classNa
   const net = H / 2;
   const short = 19.8;
   const back = 7.6;
+  const kitchen = 21.3; // pickleball non-volley zone, 2.13 m from the net
   return (
     <svg
       viewBox={`-2 -2 ${W + 4} ${H + 4}`}
@@ -57,14 +69,25 @@ export function CourtGlyph({ state, className, label }: { state: string; classNa
         strokeWidth="1.6"
       />
       <g stroke={stroke} strokeWidth="1" opacity={tone === "closed" ? 0.5 : 0.9} fill="none">
-        <line x1={sx} y1="0" x2={sx} y2={H} />
-        <line x1={W - sx} y1="0" x2={W - sx} y2={H} />
-        <line x1="0" y1={back} x2={W} y2={back} />
-        <line x1="0" y1={H - back} x2={W} y2={H - back} />
-        <line x1="0" y1={net - short} x2={W} y2={net - short} />
-        <line x1="0" y1={net + short} x2={W} y2={net + short} />
-        <line x1={W / 2} y1="0" x2={W / 2} y2={net - short} />
-        <line x1={W / 2} y1={net + short} x2={W / 2} y2={H} />
+        {sport === "badminton" ? (
+          <>
+            <line x1={sx} y1="0" x2={sx} y2={H} />
+            <line x1={W - sx} y1="0" x2={W - sx} y2={H} />
+            <line x1="0" y1={back} x2={W} y2={back} />
+            <line x1="0" y1={H - back} x2={W} y2={H - back} />
+            <line x1="0" y1={net - short} x2={W} y2={net - short} />
+            <line x1="0" y1={net + short} x2={W} y2={net + short} />
+            <line x1={W / 2} y1="0" x2={W / 2} y2={net - short} />
+            <line x1={W / 2} y1={net + short} x2={W / 2} y2={H} />
+          </>
+        ) : (
+          <>
+            <line x1="0" y1={net - kitchen} x2={W} y2={net - kitchen} />
+            <line x1="0" y1={net + kitchen} x2={W} y2={net + kitchen} />
+            <line x1={W / 2} y1="0" x2={W / 2} y2={net - kitchen} />
+            <line x1={W / 2} y1={net + kitchen} x2={W / 2} y2={H} />
+          </>
+        )}
       </g>
       <line
         x1="-2"

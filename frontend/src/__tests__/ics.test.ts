@@ -3,7 +3,7 @@ import { buildIcs, foldLine } from "../lib/ics";
 
 const event = {
   uid: "SIU-7K2M9Q@smashitup.in",
-  title: "Badminton Court 1, Smash It Up",
+  title: "Court 1, Smash It Up",
   start: "2026-11-30T18:00:00+05:30",
   end: "2026-11-30T19:00:00+05:30",
   location: "Smash It Up; Ground floor",
@@ -30,7 +30,7 @@ describe("buildIcs", () => {
   });
 
   it("escapes commas, semicolons and newlines in text", () => {
-    expect(ics).toContain("SUMMARY:Badminton Court 1\\, Smash It Up");
+    expect(ics).toContain("SUMMARY:Court 1\\, Smash It Up");
     expect(ics).toContain("LOCATION:Smash It Up\\; Ground floor");
     expect(ics).toContain("DESCRIPTION:Booking SIU-7K2M9Q\\nShow the QR at reception.");
   });

@@ -3,9 +3,12 @@ import { clsx } from "clsx";
 import { useState } from "react";
 import { Button, Card, Dialog, EmptyState, ErrorNotice, Field, Input, Select, Skeleton, Textarea, useToast } from "../design-system";
 import { ApiError, api, can, useSession } from "../lib/api";
-import { WEEKDAYS, addDays, formatDateTime, istInstant, minutesToClock, ymdIST } from "../lib/format";
+import { WEEKDAYS, addDays, formatDateTime, istInstant, minutesToClock, sportLabel, ymdIST } from "../lib/format";
 import { useBlocks, useCourts } from "../lib/queries";
 import type { Block, CourtAdmin, HoursWindow } from "../lib/types";
+
+/** The sports this venue runs. Pickleball today; badminton courts are planned, and adding one is a setting. */
+const SPORTS = ["pickleball", "badminton"] as const;
 
 function hoursSummary(windows: HoursWindow[]): string {
   if (!windows.length) return "No opening hours set";
@@ -38,10 +41,25 @@ function CourtRow({ court, canManage }: { court: CourtAdmin; canManage: boolean 
       <div>
         <p className="scoreboard text-2xl">{court.name}</p>
         <p className="text-sm text-mist">
-          {court.code} · {court.sport} · {hours.data ? hoursSummary(hours.data) : "…"}
+          {court.code} · {sportLabel(court.sport)} · {hours.data ? hoursSummary(hours.data) : "…"}
         </p>
       </div>
-      <div className="flex flex-wrap gap-2">
+      <div className="flex flex-wrap items-center gap-2">
+        {canManage ? (
+          <Select
+            aria-label={`Sport on ${court.name}`}
+            className="!w-auto"
+            value={court.sport}
+            disabled={patch.isPending}
+            onChange={(e) => patch.mutate({ sport: e.target.value })}
+          >
+            {SPORTS.map((v) => (
+              <option key={v} value={v}>
+                {sportLabel(v)}
+              </option>
+            ))}
+          </Select>
+        ) : null}
         {(
           [
             ["is_active", "In service"],

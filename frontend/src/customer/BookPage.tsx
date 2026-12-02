@@ -3,17 +3,7 @@ import { QrCode } from "lucide-react";
 import { useEffect, useMemo, useState } from "react";
 import { useNavigate, useParams, useSearchParams } from "react-router";
 import { Button, ButtonLink, ErrorNotice, Pill, Skeleton, Tabs, buttonClass, useToast } from "../design-system";
-import {
-  addDays,
-  dayLabel,
-  dayNumber,
-  durationLabel,
-  formatDay,
-  formatPaise,
-  formatRange,
-  timeParts,
-  ymdIST,
-} from "../lib/format";
+import { addDays, courtLabel, dayLabel, dayNumber, durationLabel, formatDay, formatPaise, formatRange, timeParts, ymdIST } from "../lib/format";
 import { useAvailability, useFacility } from "../lib/queries";
 import { saveSelection } from "../lib/selection";
 import { REASON_LABEL, groupByPeriod, mergeSlots, pickOption } from "../lib/slots";
@@ -111,7 +101,7 @@ function OnlineBooking() {
             label="Court"
             value={court?.slug ?? "any"}
             onChange={changeCourt}
-            options={[{ value: "any", label: "Any court" }, ...courts.map((c) => ({ value: c.slug, label: c.name.replace("Badminton ", "") }))]}
+            options={[{ value: "any", label: "Any court" }, ...courts.map((c) => ({ value: c.slug, label: courtLabel(c.name) }))]}
           />
 
           <div role="group" aria-label="Day" className="-mx-4 flex snap-x gap-2 overflow-x-auto px-4 pb-1">
@@ -250,7 +240,7 @@ function OnlineBooking() {
                           o.court.id === option.court.id ? "border-lime text-lime" : "border-line text-mist",
                         )}
                       >
-                        {o.court.name.replace("Badminton ", "")}
+                        {courtLabel(o.court.name)}
                       </button>
                     ))}
                   </span>

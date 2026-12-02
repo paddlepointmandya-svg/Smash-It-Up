@@ -303,7 +303,7 @@ class CourtIn(BaseModel):
     code: str = Field(min_length=1, max_length=16)
     slug: str = Field(pattern=r"^[a-z0-9]+(-[a-z0-9]+)*$", max_length=64)
     name: str = Field(min_length=1, max_length=120)
-    sport: str = Field(default="badminton", pattern=r"^[a-z_]+$", max_length=32)
+    sport: str = Field(default="pickleball", pattern=r"^[a-z_]+$", max_length=32)
     display_order: int = 0
     is_active: bool = True
     online_booking_enabled: bool = True

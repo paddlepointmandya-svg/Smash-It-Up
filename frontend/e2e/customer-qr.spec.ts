@@ -19,7 +19,7 @@ test("player scans the Court 1 QR, books a slot, pays in test mode and gets a ch
   // Scan → lands on Court 1's schedule with the QR remembered
   await page.goto(`/q/${qr!.code}`);
   await expect(page).toHaveURL(/\/book\/court-1\?qr=/);
-  await expect(page.getByText(/you scanned the code on badminton court 1/i)).toBeVisible();
+  await expect(page.getByText(/you scanned the code on court 1/i)).toBeVisible();
 
   // Pick the first open day (from the API) and its first free slot
   const times = page.getByRole("region", { name: "Available times" });

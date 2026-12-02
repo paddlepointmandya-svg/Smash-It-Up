@@ -133,3 +133,25 @@ export function rupeesToPaise(input: string): number | null {
   const [whole = "0", frac = ""] = cleaned.split(".");
   return Number(whole) * 100 + Number(frac.padEnd(2, "0"));
 }
+
+/** Sports are data (`courts.sport`), so labels are derived, never hard-coded in copy. */
+export const SPORT_LABEL: Record<string, string> = {
+  pickleball: "Pickleball",
+  badminton: "Badminton",
+};
+
+export const sportLabel = (sport: string) =>
+  SPORT_LABEL[sport] ?? sport.replace(/_/g, " ").replace(/^./, (c) => c.toUpperCase());
+
+/** Court names in older data carry the sport ("Badminton Court 1"); show just the court. */
+export const courtLabel = (name: string) => name.replace(/^(badminton|pickleball)\s+/i, "");
+
+/** "Two pickleball courts" when they all share a sport, otherwise a neutral count. */
+export function courtsLine(courts: { sport: string }[]): string {
+  const n = courts.length;
+  const count = n === 1 ? "One" : n === 2 ? "Two" : String(n);
+  const sports = [...new Set(courts.map((c) => c.sport))];
+  const word = n === 1 ? "court" : "courts";
+  const only = sports.length === 1 ? sports[0] : undefined;
+  return only ? `${count} ${sportLabel(only).toLowerCase()} ${word}` : `${count} ${word}`;
+}

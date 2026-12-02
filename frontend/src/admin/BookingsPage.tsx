@@ -2,7 +2,7 @@ import { useEffect, useState } from "react";
 import { useSearchParams } from "react-router";
 import { Button, Card, Dialog, EmptyState, ErrorNotice, Field, Input, Notice, Select, Skeleton, StatusPill } from "../design-system";
 import { can, useSession } from "../lib/api";
-import { formatDateTime, formatDay, formatPaise, formatRange, ymdIST } from "../lib/format";
+import { courtLabel, formatDateTime, formatDay, formatPaise, formatRange, ymdIST } from "../lib/format";
 import { useAdminBooking, useAdminBookings, useAdminRefunds } from "../lib/queries";
 import { friendlyError } from "../lib/errors";
 import { canSettle, paymentPillValue, refundMethodLabel, refundTotals } from "../lib/refunds";
@@ -325,7 +325,7 @@ export function BookingsPage() {
                         </span>
                       </button>
                     </td>
-                    <td className="px-4 py-3">{b.court.name.replace("Badminton ", "")}</td>
+                    <td className="px-4 py-3">{courtLabel(b.court.name)}</td>
                     <td className="px-4 py-3">
                       <p className="font-semibold">{b.customer_name ?? "Walk-in guest"}</p>
                       <p className="text-sm text-mist">{b.customer_phone_masked ?? ""}</p>

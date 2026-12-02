@@ -12,14 +12,14 @@ test("reception books a cash walk-in on Court 2 and checks the player in", async
   // Live courts board
   await expect(page).toHaveURL(/\/admin$/);
   await expect(page.getByRole("heading", { name: "Live courts" })).toBeVisible();
-  await expect(page.getByText("Badminton Court 1").first()).toBeVisible();
-  await expect(page.getByText("Badminton Court 2").first()).toBeVisible();
+  await expect(page.getByText("Court 1").first()).toBeVisible();
+  await expect(page.getByText("Court 2").first()).toBeVisible();
   await page.screenshot({ animations: "disabled", path: `${SCREENSHOTS}/live-desktop.png` });
 
   // Walk-in: Court 2, the current or next free slot (tomorrow if today is done), cash
   await page.getByRole("link", { name: "New walk-in" }).click();
   await expect(page.getByRole("heading", { name: "Walk-in booking" })).toBeVisible();
-  await page.getByRole("group", { name: "Court" }).getByRole("button", { name: "Badminton Court 2" }).click();
+  await page.getByRole("group", { name: "Court" }).getByRole("button", { name: "Court 2" }).click();
   const book = page.getByRole("button", { name: /^Book Court 2 · / });
   const startTimes = page.getByRole("group", { name: "Start time" });
   await expect(startTimes.getByRole("button").first()).toBeVisible();

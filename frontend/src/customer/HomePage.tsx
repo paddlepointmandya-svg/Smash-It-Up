@@ -1,7 +1,7 @@
 import { CalendarDays, MapPin, Smartphone, Ticket } from "lucide-react";
 import { Link } from "react-router";
 import { ButtonLink, CourtGlyph, Logo, Skeleton } from "../design-system";
-import { formatTime } from "../lib/format";
+import { courtLabel, courtsLine, formatTime } from "../lib/format";
 import { useCourtStatus, useFacility } from "../lib/queries";
 import type { CourtStatus } from "../lib/types";
 
@@ -21,6 +21,7 @@ function statusLine(s: CourtStatus): string {
 export function HomePage() {
   const status = useCourtStatus();
   const facility = useFacility();
+  const courts = facility.data?.courts ?? [];
 
   return (
     <div className="flex flex-col gap-12">
@@ -33,7 +34,8 @@ export function HomePage() {
             Stay active.
           </h1>
           <p className="max-w-md text-lg text-mist">
-            Two badminton courts, bookable in under a minute. Pick a time, confirm your number, pay, and walk on.
+            {courts.length ? courtsLine(courts) : "Courts"}, bookable in under a minute. Pick a time, confirm your
+            number, pay, and walk on.
           </p>
           <ButtonLink to="/book" size="lg" className="w-full max-w-xs" icon={<CalendarDays className="size-5" aria-hidden />}>
             Book a court
@@ -56,9 +58,14 @@ export function HomePage() {
                     to={`/book/${s.court.slug}`}
                     className="group flex flex-col items-center gap-3 rounded-2xl p-2 transition-colors hover:bg-raised"
                   >
-                    <CourtGlyph state={s.state} className="w-full max-w-[150px]" label={`${s.court.name}: ${statusLine(s)}`} />
+                    <CourtGlyph
+                      state={s.state}
+                      sport={s.court.sport}
+                      className="w-full max-w-[150px]"
+                      label={`${s.court.name}: ${statusLine(s)}`}
+                    />
                     <div className="text-center">
-                      <p className="scoreboard text-2xl">{s.court.name.replace("Badminton ", "")}</p>
+                      <p className="scoreboard text-2xl">{courtLabel(s.court.name)}</p>
                       <p className={s.state === "available" ? "font-semibold text-lime" : "text-mist"}>{statusLine(s)}</p>
                     </div>
                   </Link>

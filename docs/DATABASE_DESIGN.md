@@ -66,7 +66,7 @@ erDiagram
 
 ### 3.2 Courts & policy (Phase 2)
 
-**courts** — `id`, `facility_id`, `code` (`C1`), `slug` (`court-1`), `name`, `sport` (`badminton`, `pickleball`, …), `display_order`, `is_active`, `online_booking_enabled`, `description`, timestamps. `UNIQUE (facility_id, slug)`, `UNIQUE (facility_id, code)`.
+**courts** — `id`, `facility_id`, `code` (`C1`), `slug` (`court-1`), `name`, `sport` (`pickleball` by default since 0009, `badminton`, …), `display_order`, `is_active`, `online_booking_enabled`, `description`, timestamps. `UNIQUE (facility_id, slug)`, `UNIQUE (facility_id, code)`.
 
 **court_operating_hours** — `id`, `court_id`, `day_of_week` (0 = Monday … 6 = Sunday), `open_minute` (0–1439), `close_minute` (1–1440, > open). Multiple windows per day allowed; overlaps forbidden:
 `EXCLUDE USING gist (court_id WITH =, day_of_week WITH =, int4range(open_minute, close_minute) WITH &&)`.
