@@ -143,7 +143,7 @@ export function KvsCredit({ className }: { className?: string }) {
     <p className={clsx("flex items-center gap-2 text-sm text-fog", className)}>
       <img src="/brand/kvs-ventures-logo.png" alt="" width={22} height={22} className="opacity-90" />
       <span>
-        Operated by <span className="font-semibold text-kvs">KVS Ventures</span>
+        Operated by <span className="font-semibold text-[#7fb0e6]">KVS Ventures</span>
       </span>
     </p>
   );

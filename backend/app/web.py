@@ -5,20 +5,40 @@ nginx serves the web app instead and the `sweeper` profile runs `courtos expire-
 """
 
 import logging
+import mimetypes
 import threading
 from pathlib import Path
 
-from fastapi import FastAPI, HTTPException
+from fastapi import FastAPI, HTTPException, Request
 from fastapi.responses import FileResponse, Response
 
 log = logging.getLogger("courtos.web")
 
-# Same policy as frontend/nginx.conf.
+# Same policy as frontend/nginx.conf. frame-src: the map on the Visit page (OpenStreetMap embed).
 CSP = (
     "default-src 'self'; script-src 'self'; style-src 'self'; img-src 'self' data: blob:; font-src 'self'; "
     "connect-src 'self'; media-src 'self' blob:; worker-src 'self' blob:; manifest-src 'self'; object-src 'none'; "
-    "base-uri 'self'; form-action 'self'; frame-ancestors 'none'"
+    "base-uri 'self'; form-action 'self'; frame-ancestors 'none'; frame-src https://www.openstreetmap.org"
 )
+
+
+_PRECOMPRESSED = (".js", ".css", ".html", ".svg", ".json", ".webmanifest", ".xml", ".txt")
+
+
+def _file(target: Path, request: Request, headers: dict[str, str]) -> FileResponse:
+    """The file itself, or its build-time .br/.gz copy when the browser accepts that encoding."""
+    if target.suffix in _PRECOMPRESSED:
+        accept = request.headers.get("accept-encoding", "").lower()
+        media_type = mimetypes.guess_type(target.name)[0] or "application/octet-stream"
+        for encoding, ext in (("br", ".br"), ("gzip", ".gz")):
+            variant = target.with_name(target.name + ext)
+            if encoding in accept and variant.is_file():
+                return FileResponse(
+                    variant,
+                    media_type=media_type,
+                    headers={**headers, "Content-Encoding": encoding, "Vary": "Accept-Encoding"},
+                )
+    return FileResponse(target, headers=headers)
 
 
 def mount_web_app(app: FastAPI, static_dir: str) -> None:
@@ -28,17 +48,21 @@ def mount_web_app(app: FastAPI, static_dir: str) -> None:
         raise RuntimeError(f"STATIC_DIR={static_dir} has no index.html (build the frontend first)")
 
     @app.get("/{path:path}", include_in_schema=False)
-    def web_app(path: str) -> Response:
+    def web_app(path: str, request: Request) -> Response:
         if path == "api" or path.startswith("api/"):
             raise HTTPException(status_code=404)
         target = (root / path).resolve()
         if path and target.is_file() and target.is_relative_to(root):
-            hashed = path.startswith("assets/")  # Vite fingerprints these: cache forever
-            cache = "public, max-age=31536000, immutable" if hashed else "public, max-age=3600"
-            return FileResponse(target, headers={"Cache-Control": cache, "Content-Security-Policy": CSP})
+            if path.startswith("assets/"):  # Vite fingerprints these: cache forever
+                cache = "public, max-age=31536000, immutable"
+            elif path.startswith(("media/", "brand/")):  # photos, video, logos: rarely change
+                cache = "public, max-age=604800"
+            else:
+                cache = "public, max-age=3600"
+            return _file(target, request, {"Cache-Control": cache, "Content-Security-Policy": CSP})
         if path.startswith("assets/"):
             raise HTTPException(status_code=404)  # a missing chunk must not get index.html
-        return FileResponse(index, headers={"Cache-Control": "no-cache", "Content-Security-Policy": CSP})
+        return _file(index, request, {"Cache-Control": "no-cache", "Content-Security-Policy": CSP})
 
 
 class Sweeper:

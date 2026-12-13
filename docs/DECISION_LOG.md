@@ -155,3 +155,21 @@ Reception sells, rents, takes equipment back and reports damage. Repairs, restri
 - Unofficial libraries (whatsapp-web.js, Baileys) are rejected: they drive a personal account against WhatsApp's
   terms and risk the venue's number being banned — the number the whole business runs on.
 
+
+### ADR-031 — The public website is a layer over the booking app, not a second system
+- **Same app, same data.** Home, Play, Pricing, Tour, Gallery, About, Visit, FAQ and the policy drafts are routes
+  in the existing SPA (`frontend/src/site/`). They read only the public facility, court-status and availability
+  endpoints, so prices, hours, durations and cancellation rules on the site always match the booking engine.
+  Booking pages, URLs (`/book`, `/q/:code`, `/booking/:ref`) and the engine are unchanged.
+- **Wording follows the real mode.** With `online_booking_enabled=false` every page says "request, we confirm,
+  pay at the desk"; the online steps appear only when the venue turns online payment on.
+- **3D without a framework.** One code-built scene (paddle with the real logo, pickleball with real holes) in plain
+  three.js, loaded after `load` + idle; live only on computers and strong phones. Others get the same render as a
+  still. React Three Fiber, Drei and GSAP were not needed for one scene and native sticky scroll.
+- **Media honesty.** Only real venue photos and video, no people. Anything AI-made must be added with
+  `origin: "ai"` and is labelled on screen; "360° tour" is used only once real panoramas exist.
+- **Kannada on demand.** English is in the main bundle; Kannada text and the Noto Sans Kannada font load only when
+  chosen. Booking pages stay English until the site's Kannada is reviewed.
+- **Single-service hosting sends pre-compressed files.** The build writes `.br`/`.gz` next to each text asset and
+  `app/web.py` serves them by `Accept-Encoding` (JS 501 KB → 132 KB). Media under `/media/` is cached for 7 days
+  and keeps byte-range support for iPhone video. The CSP gains only `frame-src https://www.openstreetmap.org`.

@@ -148,6 +148,20 @@ const VENUE_FIELDS: [keyof Venue, string, string?][] = [
   ["gstin", "GSTIN (if registered)"],
 ];
 
+/** "12.5141592, 76.8805847" or a Google Maps link containing the coordinates. Empty clears the pin. */
+export function parsePin(text: string): { latitude: number | null; longitude: number | null } | null {
+  const s = text.trim();
+  if (!s) return { latitude: null, longitude: null };
+  const m = s.match(/(-?\d{1,2}(?:\.\d+)?)\s*,\s*(-?\d{1,3}(?:\.\d+)?)/);
+  if (!m) return null;
+  const latitude = Number(m[1]);
+  const longitude = Number(m[2]);
+  if (!Number.isFinite(latitude) || !Number.isFinite(longitude) || Math.abs(latitude) > 90 || Math.abs(longitude) > 180) return null;
+  return { latitude, longitude };
+}
+
+const pinText = (v: Venue) => (v.latitude != null && v.longitude != null ? `${v.latitude}, ${v.longitude}` : "");
+
 function VenueCard() {
   const qc = useQueryClient();
   const toast = useToast();
@@ -156,13 +170,19 @@ function VenueCard() {
     queryFn: ({ signal }) => api<Venue>("/admin/settings/venue", { audience: "staff", signal }),
   });
   const [draft, setDraft] = useState<Venue | null>(null);
+  const [pin, setPin] = useState("");
+  const [pinError, setPinError] = useState<string | null>(null);
   useEffect(() => {
-    if (venue.data && !draft) setDraft(venue.data);
+    if (venue.data && !draft) {
+      setDraft(venue.data);
+      setPin(pinText(venue.data));
+    }
   }, [venue.data, draft]);
   const save = useMutation({
     mutationFn: (body: Venue) => api<Venue>("/admin/settings/venue", { method: "PUT", audience: "staff", body }),
     onSuccess: async (v) => {
       setDraft(v);
+      setPin(pinText(v));
       await qc.invalidateQueries();
       toast({ tone: "ok", title: "Venue details saved" });
     },
@@ -185,10 +205,34 @@ function VenueCard() {
             )}
           </Field>
         ))}
+        <Field label="Map pin (latitude, longitude): powers Get directions and the website map" error={pinError ?? undefined}>
+          {(p) => (
+            <Input
+              {...p}
+              inputMode="decimal"
+              placeholder="12.5141592, 76.8805847"
+              value={pin}
+              onChange={(e) => {
+                setPin(e.target.value);
+                setPinError(null);
+              }}
+            />
+          )}
+        </Field>
       </div>
       {save.isError ? <ErrorNotice error={save.error} /> : null}
       <div>
-        <Button loading={save.isPending} onClick={() => save.mutate(draft)}>
+        <Button
+          loading={save.isPending}
+          onClick={() => {
+            const coords = parsePin(pin);
+            if (!coords) {
+              setPinError("Enter it as latitude, longitude, e.g. 12.5141592, 76.8805847");
+              return;
+            }
+            save.mutate({ ...draft, ...coords });
+          }}
+        >
           Save venue details
         </Button>
       </div>
