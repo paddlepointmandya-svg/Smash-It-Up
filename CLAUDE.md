@@ -16,6 +16,9 @@ Repo: `paddlepointmandya-svg/smash-it-up` (public — never commit secrets). Wor
   `courtsLine`), court glyph draws per sport, paddles added beside rackets; badminton later = a setting, not a rename
 - ✅ WhatsApp step 1 (ADR-029): desk sends confirmation/reminder/cancellation via `wa.me` with the text pre-written
   (`lib/messages.ts` — one source of words, so Cloud API templates can match it later). Free, no Meta account
+- ✅ Public website (ADR-031; `frontend/src/site/`, `docs/website/`): cinematic home with code-built 3D, Play,
+  Pricing (live), Tour walkthrough, Gallery, About, Visit, FAQ, policy drafts, English + ಕನ್ನಡ; owner items in
+  `docs/website/PENDING.md`. Media rebuilds with `scripts/build_media.py`
 - ⏭ Phase 4: Razorpay adapter (test mode), receipts PDF, cash drawer (reconciles against settled refunds)
 - ✅ Pushed; PR #1. CodeRabbit: 12 findings fixed. Go-live path: Render free + Neon free (`render.yaml`, root `Dockerfile`, DEPLOYMENT_GUIDE §0); online self-booking off until Razorpay
 - Roadmap: `docs/IMPLEMENTATION_ROADMAP.md` · Decisions: `docs/DECISION_LOG.md`
