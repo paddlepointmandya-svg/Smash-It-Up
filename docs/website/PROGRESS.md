@@ -30,8 +30,9 @@ Start each session by reading this file, PENDING.md and IMPLEMENTATION_PLAN.md.
 1. Your approvals (PENDING.md): merge the premium pull request (it deploys), domain, Higgsfield shots, storage.
 2. Check the 3D on your own laptop and phone: frame rate could not be measured here (no GPU in the build machine).
 3. Compress API responses (availability is about 11 KB per duration, uncompressed). Apply it to `/api` only, never to video (byte ranges).
-4. 360° viewer and admin tour editor once panoramas exist; admin media manager.
-5. Server-rendered home hero (LCP under 2.5 s on slow 4G).
+4. Before printing QR stickers: build ADR-030 (permanent printed codes). It is in the Project's decision log but not in the code: `main` still has QR rotation and no migration 0010.
+5. 360° viewer and admin tour editor once panoramas exist; admin media manager.
+6. Server-rendered home hero (LCP under 2.5 s on slow 4G).
 
 ## Run locally
 
