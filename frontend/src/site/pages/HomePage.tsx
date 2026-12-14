@@ -1,6 +1,6 @@
 import clsx from "clsx";
 import { ArrowDown, ArrowRight, ArrowUpRight, Clock } from "lucide-react";
-import { type ReactNode, useRef } from "react";
+import { type MouseEvent, type ReactNode, useEffect, useRef, useState } from "react";
 import { Link } from "react-router";
 import { track } from "../analytics";
 import { useFacts, useFreeCourts } from "../facts";
@@ -10,7 +10,10 @@ import { usePageMeta } from "../seo";
 import { AddressBlock, Container, ContactActions, DisplayTitle, Kicker, Marquee, Reveal } from "../ui/bits";
 import { CourtPicker } from "../ui/CourtPicker";
 import { ctaGhost, ctaPrimary, textLink } from "../ui/cta";
-import { HeroStage } from "../ui/HeroStage";
+import { HeroStill } from "../ui/HeroStill";
+import { Preloader, scrollToY } from "../ui/motion";
+import type { Arena, Tier } from "../three/arena";
+import { liveTier } from "../three/capability";
 import { usePrefersReducedMotion, useScrollProgress } from "../ui/hooks";
 import { LoopVideo, Picture } from "../ui/media";
 
@@ -58,58 +61,251 @@ function LiveChip() {
   );
 }
 
-function Hero() {
+const HERO_STILL_POSITION =
+  "pointer-events-none absolute -right-[3vw] top-14 w-[86vw] sm:-right-[8vw] sm:top-10 sm:w-[78vw] lg:-right-[1vw] lg:top-1/2 lg:w-[min(52vw,880px)] lg:-translate-y-1/2";
+
+const smoothstep = (a: number, b: number, x: number) => {
+  const t = Math.max(0, Math.min(1, (x - a) / (b - a)));
+  return t * t * (3 - 2 * t);
+};
+
+function HeroCopy({ onExplore }: { onExplore?: (e: MouseEvent<HTMLAnchorElement>) => void }) {
   const { t } = useCopy();
-  const ref = useRef<HTMLElement>(null);
-  const exit = useScrollProgress(ref, "exit");
   return (
-    <section
-      ref={ref}
-      className="relative isolate flex min-h-[100svh] flex-col overflow-hidden bg-night"
-      aria-labelledby="hero-title"
+    <>
+      <p className="kicker hero-line">{t.home.heroKicker}</p>
+      <h1 id="hero-title" className="display-xl mt-5 text-[12.4vw] sm:text-[9.6vw] lg:text-[min(6vw,7rem)]">
+        {t.home.heroLines.map((line, i) => (
+          <span
+            key={line}
+            className={clsx("hero-line block", i === 1 && "text-lime", i === 2 && "text-stroke")}
+            style={{ animationDelay: `${140 + i * 120}ms` }}
+          >
+            {line}
+          </span>
+        ))}
+      </h1>
+      <p className="hero-line mt-6 max-w-md text-lg text-mist sm:text-xl" style={{ animationDelay: "520ms" }}>
+        {t.home.heroSub}
+      </p>
+      <div className="hero-line mt-8 flex flex-col gap-3 sm:flex-row" style={{ animationDelay: "640ms" }}>
+        <Link
+          to="/book"
+          className={ctaPrimary}
+          data-magnetic
+          onClick={() => track("hero_cta", { cta: "book" })}
+        >
+          {t.home.ctaBook} <ArrowRight className="size-5" aria-hidden />
+        </Link>
+        <a
+          href="#experience"
+          className={ctaGhost}
+          data-magnetic
+          onClick={(e) => {
+            track("hero_cta", { cta: "explore" });
+            onExplore?.(e);
+          }}
+        >
+          {t.home.ctaExplore}
+        </a>
+      </div>
+      <LiveChip />
+    </>
+  );
+}
+
+function ScrollCue({ hidden }: { hidden?: boolean }) {
+  const { t } = useCopy();
+  return (
+    <a
+      href="#experience"
+      className={clsx(
+        "absolute bottom-5 left-1/2 z-10 hidden -translate-x-1/2 flex-col items-center gap-1 text-xs font-semibold uppercase tracking-[0.3em] text-fog transition-opacity duration-500 lg:[@media(min-height:760px)]:flex",
+        hidden && "opacity-0",
+      )}
+      aria-hidden
+      tabIndex={-1}
     >
+      {t.home.scroll}
+      <ArrowDown className="scroll-cue size-4" aria-hidden />
+    </a>
+  );
+}
+
+/** Phones without a capable GPU, reduced motion, data saver: the still render, no pinned scroll. */
+function StillHero() {
+  return (
+    <section className="relative isolate flex min-h-[100svh] flex-col overflow-hidden bg-night" aria-labelledby="hero-title">
       <div className="hero-beams -z-10" aria-hidden />
       <CourtFloor />
       <div className="grain pointer-events-none absolute inset-0 -z-10" aria-hidden />
-      <HeroStage
-        scrollProgress={exit}
-        className="pointer-events-none absolute -right-[3vw] top-14 w-[86vw] sm:-right-[8vw] sm:top-10 sm:w-[78vw] lg:-right-[1vw] lg:top-1/2 lg:w-[min(52vw,880px)] lg:-translate-y-1/2"
-      />
+      <HeroStill className={HERO_STILL_POSITION} />
       <div className="relative z-10 mx-auto flex w-full max-w-7xl flex-1 flex-col justify-end px-4 pb-16 pt-28 sm:px-6 lg:justify-center lg:pb-20">
-        <p className="kicker hero-line">{t.home.heroKicker}</p>
-        <h1 id="hero-title" className="display-xl mt-5 text-[12.4vw] sm:text-[9.6vw] lg:text-[min(6vw,7rem)]">
-          {t.home.heroLines.map((line, i) => (
-            <span
-              key={line}
-              className={clsx("hero-line block", i === 1 && "text-lime", i === 2 && "text-stroke")}
-              style={{ animationDelay: `${140 + i * 120}ms` }}
-            >
-              {line}
-            </span>
-          ))}
-        </h1>
-        <p className="hero-line mt-6 max-w-md text-lg text-mist sm:text-xl" style={{ animationDelay: "520ms" }}>
-          {t.home.heroSub}
-        </p>
-        <div className="hero-line mt-8 flex flex-col gap-3 sm:flex-row" style={{ animationDelay: "640ms" }}>
-          <Link to="/book" className={ctaPrimary} onClick={() => track("hero_cta", { cta: "book" })}>
-            {t.home.ctaBook} <ArrowRight className="size-5" aria-hidden />
-          </Link>
-          <a href="#experience" className={ctaGhost} onClick={() => track("hero_cta", { cta: "explore" })}>
-            {t.home.ctaExplore}
-          </a>
-        </div>
-        <LiveChip />
+        <HeroCopy />
       </div>
-      <a
-        href="#experience"
-        className="absolute bottom-5 left-1/2 hidden -translate-x-1/2 flex-col items-center gap-1 text-xs font-semibold uppercase tracking-[0.3em] text-fog lg:[@media(min-height:760px)]:flex"
-        aria-hidden
-        tabIndex={-1}
-      >
-        {t.home.scroll}
-        <ArrowDown className="scroll-cue size-4" aria-hidden />
-      </a>
+      <ScrollCue />
+    </section>
+  );
+}
+
+/**
+ * The 3D story: a pinned, full-screen arena. Scrolling moves one camera from the paddle close-up, out over both
+ * courts as the floodlights come on, along the ball's serve, and down to the net, where the real footage follows.
+ */
+function CinematicHero({ tier }: { tier: Tier }) {
+  const { t } = useCopy();
+  const facts = useFacts();
+  const section = useRef<HTMLElement>(null);
+  const canvas = useRef<HTMLCanvasElement>(null);
+  const arena = useRef<Arena | null>(null);
+  const [ready, setReady] = useState(false);
+  const p = useScrollProgress(section, "pin");
+
+  useEffect(() => {
+    const el = canvas.current;
+    const sec = section.current;
+    if (!el || !sec) return;
+    let cancelled = false;
+    let inView = true;
+    const progress = () => {
+      const r = sec.getBoundingClientRect();
+      return Math.max(0, Math.min(1, -r.top / Math.max(1, r.height - window.innerHeight)));
+    };
+    const boot = () => {
+      window.dispatchEvent(new Event("siu:3d-loading"));
+      import("../three/arena")
+        .then(({ createArena }) =>
+          createArena(el, {
+            tier,
+            logoUrl: "/brand/smash-it-up-logo.webp",
+            onReady: () => {
+              if (cancelled) return;
+              setReady(true);
+              window.dispatchEvent(new Event("siu:3d-ready"));
+            },
+          }),
+        )
+        .then((a) => {
+          if (cancelled) return a.dispose();
+          arena.current = a;
+          a.setProgress(progress());
+          a.setActive(inView && !document.hidden);
+          if (import.meta.env.DEV) (window as unknown as { __siuArena?: Arena }).__siuArena = a;
+        })
+        .catch(() => window.dispatchEvent(new Event("siu:3d-ready")));
+    };
+    if (document.readyState === "complete") boot();
+    else window.addEventListener("load", boot, { once: true });
+
+    let frame = 0;
+    const onScroll = () => {
+      if (!frame)
+        frame = requestAnimationFrame(() => {
+          frame = 0;
+          arena.current?.setProgress(progress());
+        });
+    };
+    window.addEventListener("scroll", onScroll, { passive: true });
+    const io = new IntersectionObserver((entries) => {
+      inView = Boolean(entries[0]?.isIntersecting);
+      arena.current?.setActive(inView && !document.hidden);
+    });
+    io.observe(sec);
+    const onVisibility = () => arena.current?.setActive(inView && !document.hidden);
+    document.addEventListener("visibilitychange", onVisibility);
+    const ro = new ResizeObserver(() => arena.current?.resize());
+    ro.observe(el);
+    const onMove = (e: PointerEvent) =>
+      arena.current?.setPointer((e.clientX / window.innerWidth - 0.5) * 2, (e.clientY / window.innerHeight - 0.5) * 2);
+    window.addEventListener("pointermove", onMove, { passive: true });
+    return () => {
+      cancelled = true;
+      window.removeEventListener("load", boot);
+      window.removeEventListener("scroll", onScroll);
+      window.removeEventListener("pointermove", onMove);
+      document.removeEventListener("visibilitychange", onVisibility);
+      if (frame) cancelAnimationFrame(frame);
+      io.disconnect();
+      ro.disconnect();
+      arena.current?.dispose();
+      arena.current = null;
+    };
+  }, [tier]);
+
+  const heroOut = smoothstep(0.015, 0.12, p);
+  const fadeOut = smoothstep(0.88, 0.99, p);
+  const scrim = smoothstep(0.2, 0.3, p) * (1 - fadeOut);
+  const captions = t.home.captions(facts.courts);
+  const windows: [number, number][] = [
+    [0.3, 0.52],
+    [0.56, 0.76],
+    [0.8, 0.97],
+  ];
+  const explore = (e: MouseEvent<HTMLAnchorElement>) => {
+    const sec = section.current;
+    if (!sec) return;
+    e.preventDefault();
+    scrollToY(sec.offsetTop + 0.45 * (sec.offsetHeight - window.innerHeight));
+  };
+
+  return (
+    <section ref={section} data-pinned-hero className="relative h-[360vh] bg-night" aria-labelledby="hero-title">
+      <div className="sticky top-0 h-[100svh] overflow-hidden">
+        <div className={clsx("absolute inset-0 transition-opacity duration-1000", ready ? "opacity-0" : "opacity-100")} aria-hidden>
+          <div className="hero-beams" />
+          <CourtFloor />
+          <HeroStill className={HERO_STILL_POSITION} />
+        </div>
+        <canvas
+          ref={canvas}
+          className={clsx("absolute inset-0 size-full transition-opacity duration-1000", !ready && "opacity-0")}
+          style={ready ? { opacity: 1 - fadeOut } : undefined}
+          aria-hidden
+        />
+        <div
+          className="pointer-events-none absolute inset-0 bg-gradient-to-t from-night/90 via-night/10 to-transparent lg:bg-gradient-to-r lg:from-night/85 lg:via-night/25"
+          style={{ opacity: 1 - heroOut }}
+          aria-hidden
+        />
+        {/* Keeps the captions readable over bright court. */}
+        <div
+          className="pointer-events-none absolute inset-x-0 bottom-0 h-[60%] bg-gradient-to-t from-night/85 via-night/35 to-transparent"
+          style={{ opacity: scrim }}
+          aria-hidden
+        />
+        <div className="grain pointer-events-none absolute inset-0" aria-hidden />
+
+        <div
+          className={clsx(
+            "relative z-10 mx-auto flex h-full w-full max-w-7xl flex-col justify-end px-4 pb-16 pt-28 sm:px-6 lg:justify-center lg:pb-20",
+            heroOut > 0.9 && "pointer-events-none",
+          )}
+          style={{ opacity: 1 - heroOut, transform: `translate3d(0, ${-heroOut * 80}px, 0)` }}
+        >
+          <HeroCopy onExplore={explore} />
+        </div>
+
+        {captions.map((caption, i) => {
+          const [a, b] = windows[i]!;
+          const vis = smoothstep(a, a + 0.05, p) * (1 - smoothstep(b - 0.05, b, p));
+          return (
+            <div
+              key={caption}
+              className="pointer-events-none absolute inset-x-0 bottom-[12vh] z-10 mx-auto max-w-7xl px-4 sm:px-6"
+              style={{ opacity: vis, transform: `translate3d(0, ${(1 - vis) * 36}px, 0)` }}
+              aria-hidden
+            >
+              <p className="kicker">{`0${i + 1}`} · Smash It Up</p>
+              <p className="display-xl mt-3 text-[15vw] sm:text-8xl lg:text-[9.5rem]">{caption}</p>
+            </div>
+          );
+        })}
+
+        <div className="absolute right-5 top-1/2 z-10 hidden h-44 w-px -translate-y-1/2 bg-chalk/15 sm:block" aria-hidden>
+          <div className="h-full origin-top bg-lime" style={{ transform: `scaleY(${p})` }} />
+        </div>
+        <ScrollCue hidden={p > 0.02} />
+      </div>
     </section>
   );
 }
@@ -199,8 +395,9 @@ function ExperienceRow({
   flip?: boolean;
 }) {
   return (
-    <Reveal className="grid items-center gap-8 lg:grid-cols-12 lg:gap-12">
-      <div
+    <div className="grid items-center gap-8 lg:grid-cols-12 lg:gap-12">
+      <Reveal
+        variant="mask"
         className={clsx(
           "group relative overflow-hidden rounded-[2rem] border border-line/60 lg:col-span-7",
           flip && "lg:order-2",
@@ -219,15 +416,15 @@ function ExperienceRow({
         <span className="display-xl text-stroke absolute bottom-3 right-5 text-8xl sm:text-9xl" aria-hidden>
           {index}
         </span>
-      </div>
-      <div className={clsx("lg:col-span-5", flip && "lg:order-1")}>
+      </Reveal>
+      <Reveal delay={150} className={clsx("lg:col-span-5", flip && "lg:order-1")}>
         <h3 className="display-xl text-5xl sm:text-6xl">{title}</h3>
         <p className="mt-5 text-lg text-mist">{body}</p>
         <p className="scoreboard mt-6 text-3xl text-lime">{meta}</p>
         {note ? <p className="mt-1 text-sm text-fog">{note}</p> : null}
         <div className="mt-7">{cta}</div>
-      </div>
-    </Reveal>
+      </Reveal>
+    </div>
   );
 }
 
@@ -250,7 +447,7 @@ function Experiences() {
             body={t.home.courtBody(f)}
             meta={t.pricing.hourly(f) ?? t.common.askDesk}
             cta={
-              <Link to="/book" className={ctaPrimary} onClick={() => track("book_click", { from: "experience" })}>
+              <Link to="/book" className={ctaPrimary} data-magnetic onClick={() => track("book_click", { from: "experience" })}>
                 {t.common.bookCourt} <ArrowRight className="size-5" aria-hidden />
               </Link>
             }
@@ -309,7 +506,7 @@ function LiveCourts() {
             ))}
           </ol>
           <div className="mt-10 flex flex-col gap-3 sm:flex-row">
-            <Link to="/book" className={ctaPrimary} onClick={() => track("book_click", { from: "live" })}>
+            <Link to="/book" className={ctaPrimary} data-magnetic onClick={() => track("book_click", { from: "live" })}>
               {t.common.bookCourt}
             </Link>
             <Link to="/book" className={ctaGhost}>
@@ -349,8 +546,8 @@ function Explore() {
             </Link>
           </div>
         </Reveal>
-        <Reveal delay={100}>
-          <Link to="/tour" className="group relative mt-14 block overflow-hidden rounded-[2rem] border border-line/60">
+        <Reveal delay={100} variant="mask" className="mt-14 overflow-hidden rounded-[2rem]">
+          <Link to="/tour" data-cursor={t.cursor.view} className="group relative block overflow-hidden rounded-[2rem] border border-line/60">
             <Picture
               id="court-windows"
               sizes="(min-width: 1280px) 1216px, 100vw"
@@ -368,7 +565,7 @@ function Explore() {
         <div className="mt-4 grid grid-cols-2 gap-4 md:grid-cols-4">
           {STRIP.map((id, i) => (
             <Reveal key={id} delay={i * 80}>
-              <Link to="/gallery" className="group block overflow-hidden rounded-2xl border border-line/60">
+              <Link to="/gallery" data-cursor={t.cursor.open} className="group block overflow-hidden rounded-2xl border border-line/60">
                 <Picture
                   id={id}
                   sizes="(min-width: 768px) 25vw, 50vw"
@@ -389,7 +586,7 @@ function VisitBand() {
   return (
     <section className="relative border-t border-line/50 bg-court py-24 sm:py-32" aria-labelledby="visit-title">
       <Container className="grid items-center gap-12 lg:grid-cols-2">
-        <Reveal className="relative overflow-hidden rounded-[2rem] border border-line/60">
+        <Reveal variant="mask" className="relative overflow-hidden rounded-[2rem] border border-line/60">
           <Picture id="exterior" sizes="(min-width: 1024px) 50vw, 100vw" imgClassName="aspect-[4/3] w-full object-cover" />
         </Reveal>
         <Reveal delay={100}>
@@ -428,6 +625,7 @@ function FinalCta() {
           <Link
             to="/book"
             className={clsx(ctaPrimary, "mt-10 min-h-15 px-10 text-lg")}
+            data-magnetic
             onClick={() => track("book_click", { from: "final" })}
           >
             {t.common.bookSession} <ArrowRight className="size-5" aria-hidden />
@@ -438,12 +636,23 @@ function FinalCta() {
   );
 }
 
+function firstVisit(): boolean {
+  try {
+    return !sessionStorage.getItem("siu.intro");
+  } catch {
+    return false;
+  }
+}
+
 export function HomePage() {
   const { t } = useCopy();
   usePageMeta(t.home.metaTitle, t.home.metaDescription);
+  const [tier] = useState(liveTier);
+  const [intro, setIntro] = useState(() => Boolean(tier) && firstVisit());
   return (
     <>
-      <Hero />
+      {intro ? <Preloader onDone={() => setIntro(false)} /> : null}
+      {tier ? <CinematicHero tier={tier} /> : <StillHero />}
       <MarqueeBand />
       <EnterScene />
       <Experiences />

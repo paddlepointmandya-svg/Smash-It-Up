@@ -173,3 +173,22 @@ Reception sells, rents, takes equipment back and reports damage. Repairs, restri
 - **Single-service hosting sends pre-compressed files.** The build writes `.br`/`.gz` next to each text asset and
   `app/web.py` serves them by `Accept-Encoding` (JS 501 KB → 132 KB). Media under `/media/` is cached for 7 days
   and keeps byte-range support for iPhone video. The CSP gains only `frame-src https://www.openstreetmap.org`.
+
+### ADR-032 — Premium layer: a scroll-driven 3D arena on computers and capable phones
+- **One pinned scene tells the visit.** The home hero is a 360vh section with a sticky full-screen canvas. Scrolling
+  drives one camera: the paddle close-up → back down the court while the floodlights strike one after another →
+  both courts → the serve over the net → down to the net, where the real "Through the net" footage takes over.
+  Captions use live facts (the court count); the arena is stylised and code-built, not AI imagery and not a claim
+  about the venue's fittings.
+- **Tiers are decided before the GPU is touched.** `three/capability.ts` reads pointer type, cores and memory first;
+  only a device that could get 3D pays for the WebGL probe, and software renderers get the still. Computers: four
+  lamps, shadows, dust, up to 1.5× pixels. Phones (iOS, or ≥4 GB and ≥6 cores): one wider lamp per court, no
+  shadows, and an overhead shot turned a quarter so both courts fit a tall screen. Frame time is watched and slow
+  GPUs drop to as low as 0.85× pixels. Reduced motion and data saver always get the still.
+- **Motion around it, on showcase pages only.** Lenis smooth scroll (computers only; stopped by dialogs and the
+  intro), a custom cursor with magnetic buttons (fine pointers only), a first-visit intro tied to the 3D loading,
+  word-by-word heading reveals and wiped-in media. Booking, QR and admin pages get none of it.
+- **Dependencies:** Lenis only (6 KB gzipped, loaded on computers). No GSAP, no React Three Fiber, no
+  post-processing: lamp glow and beams are sprites and an additive shader.
+- **Weight kept down.** Logos are served at icon size (167 KB → 10–23 KB, `scripts/build_brand_icons.py`, originals
+  kept), the KVS logo is lazy, and video posters load as their section approaches. Phone Lighthouse 72 → 74–78.

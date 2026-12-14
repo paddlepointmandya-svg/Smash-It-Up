@@ -46,7 +46,12 @@ export function SiteHeader({ overlay }: { overlay: boolean }) {
 
   useEffect(() => setOpen(false), [pathname]);
   useEffect(() => {
-    const on = () => setScrolled(window.scrollY > 24);
+    // Over the pinned 3D hero the header stays see-through until the story has played out.
+    const on = () => {
+      const hero = document.querySelector<HTMLElement>("[data-pinned-hero]");
+      const limit = hero ? hero.offsetTop + hero.offsetHeight - window.innerHeight : 24;
+      setScrolled(window.scrollY > limit);
+    };
     on();
     window.addEventListener("scroll", on, { passive: true });
     return () => window.removeEventListener("scroll", on);
@@ -113,6 +118,7 @@ export function SiteHeader({ overlay }: { overlay: boolean }) {
             <Link
               to="/book"
               onClick={() => track("book_click", { from: "header" })}
+            data-magnetic
               className="btn-shine inline-flex min-h-10 items-center rounded-full bg-lime px-4 text-sm font-bold uppercase tracking-wide text-night transition hover:bg-lime-dim lg:min-h-11 lg:px-5"
             >
               {t.nav.book}

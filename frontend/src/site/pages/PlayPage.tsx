@@ -20,7 +20,7 @@ export function PlayPage() {
         kicker={t.play.kicker}
         title={t.play.title}
         body={t.play.body(f)}
-        media={<LoopVideo id="pan" className="absolute inset-0 size-full opacity-70" />}
+        media={<LoopVideo id="pan" priority className="absolute inset-0 size-full opacity-70" />}
       >
         <div className="mt-9 flex flex-col gap-3 sm:flex-row">
           <Link to="/book" className={ctaPrimary} onClick={() => track("book_click", { from: "play" })}>
@@ -49,7 +49,7 @@ export function PlayPage() {
               {t.common.bookCourt}
             </Link>
           </Reveal>
-          <Reveal delay={120} className="overflow-hidden rounded-[2rem] border border-line/60">
+          <Reveal delay={120} variant="mask" className="overflow-hidden rounded-[2rem] border border-line/60">
             <Picture
               id="court-baseline"
               sizes="(min-width: 1024px) 50vw, 100vw"
@@ -61,7 +61,7 @@ export function PlayPage() {
 
       <section id="gear" className="border-y border-line/50 bg-court py-20 sm:py-28" aria-labelledby="gear-title">
         <Container className="grid items-center gap-12 lg:grid-cols-2">
-          <Reveal className="relative overflow-hidden rounded-[2rem] border border-line/60 lg:order-2">
+          <Reveal variant="mask" className="relative overflow-hidden rounded-[2rem] border border-line/60 lg:order-2">
             <div className="relative aspect-[4/3]">
               <LoopVideo id="orbit" className="absolute inset-0 size-full" />
             </div>

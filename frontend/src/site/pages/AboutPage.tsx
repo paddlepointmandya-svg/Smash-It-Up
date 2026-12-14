@@ -51,7 +51,7 @@ export function AboutPage() {
 
       <section className="border-y border-line/50 bg-court py-20 sm:py-28">
         <Container className="grid items-center gap-12 lg:grid-cols-2">
-          <Reveal className="relative overflow-hidden rounded-[2rem] border border-line/60">
+          <Reveal variant="mask" className="relative overflow-hidden rounded-[2rem] border border-line/60">
             <div className="relative aspect-[4/3]">
               <LoopVideo id="gear" className="absolute inset-0 size-full" />
             </div>
@@ -70,12 +70,13 @@ export function AboutPage() {
       <section className="bg-night py-20 sm:py-28">
         <Container className="flex flex-col items-start gap-8 sm:flex-row sm:items-center">
           <img
-            src="/brand/kvs-ventures-logo.png"
+            src="/brand/kvs-ventures-logo-240.webp"
             alt="KVS Ventures"
+            loading="lazy"
+            decoding="async"
             width={120}
             height={120}
             className="rounded-2xl bg-chalk p-3"
-            loading="lazy"
           />
           <div>
             <h2 className="display text-4xl uppercase">{t.about.kvsTitle}</h2>

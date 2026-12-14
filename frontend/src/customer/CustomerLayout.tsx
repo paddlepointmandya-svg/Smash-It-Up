@@ -3,6 +3,7 @@ import { useEnsureSession } from "../lib/session";
 import { LangProvider, useCopy } from "../site/i18n";
 import { SiteFooter } from "../site/layout/SiteFooter";
 import { SiteHeader } from "../site/layout/SiteHeader";
+import { Cursor, ScrollProgress, useSmoothScroll } from "../site/ui/motion";
 
 /** Public pages that open with a full-bleed hero (the header floats over it until you scroll). */
 const SHOWCASE = new Set(["/", "/play", "/pricing", "/tour", "/gallery", "/about", "/contact", "/faq"]);
@@ -10,6 +11,9 @@ const SHOWCASE = new Set(["/", "/play", "/pricing", "/tour", "/gallery", "/about
 function Shell() {
   const { t } = useCopy();
   const { pathname } = useLocation();
+  const showcase = SHOWCASE.has(pathname);
+  // Smooth scroll, custom cursor and the progress line belong to the showcase pages, never to booking forms.
+  useSmoothScroll(showcase, pathname);
   return (
     <div className="flex min-h-dvh flex-col">
       <a
@@ -18,7 +22,9 @@ function Shell() {
       >
         {t.nav.skip}
       </a>
-      <SiteHeader overlay={SHOWCASE.has(pathname)} />
+      {showcase ? <ScrollProgress /> : null}
+      {showcase ? <Cursor /> : null}
+      <SiteHeader overlay={showcase} />
       <main id="main" className="flex-1">
         <Outlet />
       </main>

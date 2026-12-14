@@ -51,11 +51,14 @@ export function LoopVideo({
   className,
   pauseButton = false,
   decorative = true,
+  priority = false,
 }: {
   id: VideoKey;
   className?: string;
   pauseButton?: boolean;
   decorative?: boolean;
+  /** At the top of the page: show the poster straight away instead of when the section comes near. */
+  priority?: boolean;
 }) {
   const { lang } = useCopy();
   const ref = useRef<HTMLVideoElement>(null);
@@ -65,6 +68,16 @@ export function LoopVideo({
   const [paused, setPaused] = useState(false);
   const [wide] = useState(() => typeof window !== "undefined" && window.innerWidth >= 768);
   const still = reduced || saveData;
+  const [near, setNear] = useState(priority);
+
+  useEffect(() => {
+    const v = ref.current;
+    if (near || !v) return;
+    if (!("IntersectionObserver" in window)) return setNear(true);
+    const io = new IntersectionObserver((entries) => entries[0]?.isIntersecting && setNear(true), { rootMargin: "1200px 0px" });
+    io.observe(v);
+    return () => io.disconnect();
+  }, [near]);
 
   useEffect(() => {
     const v = ref.current;
@@ -104,7 +117,7 @@ export function LoopVideo({
       <video
         ref={ref}
         className={clsx("object-cover", className)}
-        poster={videoPoster(id, wide)}
+        poster={near ? videoPoster(id, wide) : undefined}
         src={src ?? undefined}
         muted
         loop
