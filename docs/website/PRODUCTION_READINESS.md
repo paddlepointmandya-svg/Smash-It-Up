@@ -1,6 +1,6 @@
 # Production readiness: website upgrade
 
-Branch `feature/immersive-site` on top of `main` `ee995fb`. Nothing has been pushed or deployed.
+The website went live from PR #13 (`main` `760908d`, 14 Dec). The premium 3D pass is PR #14 (`feature/premium-3d`). It waits for approval because merging deploys.
 
 ## Tests
 
