@@ -12,6 +12,7 @@ import { LangProvider } from "../site/i18n";
 import { LangToggle } from "../site/layout/SiteHeader";
 import { HomePage } from "../site/pages/HomePage";
 import { cancellationPolicy, termsPolicy } from "../site/policies";
+import { Preloader } from "../site/ui/motion";
 
 const court = (n: number) => ({ id: `c${n}`, code: `C${n}`, slug: `court-${n}`, name: `Court ${n}`, sport: "pickleball" });
 
@@ -174,5 +175,40 @@ describe("admin map pin", () => {
     expect(parsePin("  ")).toEqual({ latitude: null, longitude: null });
     expect(parsePin("Bannur Road")).toBeNull();
     expect(parsePin("95.1, 76.8")).toBeNull();
+  });
+});
+
+describe("intro", () => {
+  const unlocks = () => {
+    const seen = { n: 0 };
+    const on = () => seen.n++;
+    window.addEventListener("siu:scroll-unlock", on);
+    return { seen, stop: () => window.removeEventListener("siu:scroll-unlock", on) };
+  };
+
+  it("releases the page if the visitor leaves before it finishes", () => {
+    const u = unlocks();
+    const onDone = vi.fn();
+    const view = wrap(<Preloader onDone={onDone} />);
+    expect(document.documentElement.dataset.intro).toBe("pending");
+    view.unmount();
+    expect(document.documentElement.dataset.intro).toBeUndefined();
+    expect(u.seen.n).toBe(1);
+    expect(onDone).not.toHaveBeenCalled();
+    u.stop();
+  });
+
+  it("ends on its deadline even if the 3D never reports ready", async () => {
+    vi.useFakeTimers();
+    const u = unlocks();
+    const onDone = vi.fn();
+    const view = wrap(<Preloader onDone={onDone} />);
+    await vi.advanceTimersByTimeAsync(4200);
+    expect(onDone).toHaveBeenCalledTimes(1);
+    expect(document.documentElement.dataset.intro).toBeUndefined();
+    view.unmount(); // already released: no second unlock
+    expect(u.seen.n).toBe(1);
+    u.stop();
+    vi.useRealTimers();
   });
 });

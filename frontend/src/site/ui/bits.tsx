@@ -1,23 +1,50 @@
 import clsx from "clsx";
 import { Check, Copy, MapPin, MessageCircle, Navigation, Phone } from "lucide-react";
-import { type ElementType, type ReactNode, useEffect, useRef, useState } from "react";
+import { type CSSProperties, type ElementType, Fragment, type ReactNode, useEffect, useRef, useState } from "react";
 import { telLink, waLink } from "../../lib/contact";
 import { track } from "../analytics";
 import { DIRECTIONS_URL } from "../content";
 import { phoneDisplay } from "../facts";
 import { useCopy } from "../i18n";
 
-/** Fades and lifts its content in the first time it scrolls into view. */
+/** True once the element has scrolled into view (and stays true). */
+function useSeen<T extends Element>() {
+  const ref = useRef<T>(null);
+  const [shown, setShown] = useState(false);
+  useEffect(() => {
+    const el = ref.current;
+    if (!el || !("IntersectionObserver" in window)) {
+      setShown(true);
+      return;
+    }
+    const io = new IntersectionObserver(
+      (entries) => {
+        if (entries[0]?.isIntersecting) {
+          setShown(true);
+          io.disconnect();
+        }
+      },
+      { rootMargin: "0px 0px -8% 0px", threshold: 0.05 },
+    );
+    io.observe(el);
+    return () => io.disconnect();
+  }, []);
+  return { ref, shown };
+}
+
+/** Fades and lifts its content in the first time it scrolls into view; `mask` wipes media in from below instead. */
 export function Reveal({
   as: Tag = "div",
   delay = 0,
   className,
   children,
+  variant = "fade",
 }: {
   as?: ElementType;
   delay?: number;
   className?: string;
   children: ReactNode;
+  variant?: "fade" | "mask";
 }) {
   const ref = useRef<HTMLElement>(null);
   const [shown, setShown] = useState(false);
@@ -43,6 +70,7 @@ export function Reveal({
     <Tag
       ref={ref}
       data-reveal={shown ? "in" : "out"}
+      data-variant={variant}
       style={delay ? { transitionDelay: `${delay}ms` } : undefined}
       className={className}
     >
@@ -55,7 +83,10 @@ export function Kicker({ children, className }: { children: ReactNode; className
   return <p className={clsx("kicker", className)}>{children}</p>;
 }
 
-/** Big editorial heading, one line per entry; `accent` paints one line lime, `outline` strokes one. */
+/**
+ * Big editorial heading, one line per entry; `accent` paints one line lime, `outline` strokes one. Words rise out of
+ * a mask one after another the first time the heading scrolls into view.
+ */
 export function DisplayTitle({
   lines,
   as: Tag = "h2",
@@ -71,11 +102,22 @@ export function DisplayTitle({
   className?: string;
   id?: string;
 }) {
+  const { ref, shown } = useSeen<HTMLElement>();
+  let n = 0;
   return (
-    <Tag id={id} className={clsx("display-xl", className)}>
+    <Tag ref={ref} id={id} className={clsx("display-xl", className)} data-words={shown ? "in" : "out"}>
       {lines.map((line, i) => (
         <span key={line} className={clsx("block", i === accent && "text-lime", i === outline && "text-stroke")}>
-          {line}
+          {line.split(" ").map((word, j, all) => (
+            <Fragment key={`${word}-${j}`}>
+              <span className="word-mask">
+                <span className="word" style={{ "--i": n++ } as CSSProperties}>
+                  {word}
+                </span>
+              </span>
+              {j < all.length - 1 ? " " : null}
+            </Fragment>
+          ))}
         </span>
       ))}
     </Tag>

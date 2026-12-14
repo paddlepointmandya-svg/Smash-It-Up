@@ -284,7 +284,162 @@
   }
 }
 
+/* ---------- Premium motion layer ---------- */
+@layer components {
+  /* Headings: words rise out of a mask, one after another. */
+  .word-mask {
+    display: inline-block;
+    overflow: hidden;
+    vertical-align: top;
+    padding: 0.06em 0.08em 0.1em;
+    margin: -0.06em -0.08em -0.1em;
+  }
+  .word {
+    display: inline-block;
+  }
+  /* Media wipes in from below with a slight settle. */
+  [data-variant="mask"][data-reveal] {
+    transition:
+      clip-path 1.3s var(--ease-out-expo),
+      transform 1.5s var(--ease-out-expo);
+  }
+  [data-variant="mask"][data-reveal="out"] {
+    opacity: 1;
+    clip-path: inset(24% 0 0 0 round 2rem);
+    transform: translateY(32px) scale(1.03);
+  }
+  [data-variant="mask"][data-reveal="in"] {
+    clip-path: inset(0 0 0 0 round 2rem);
+  }
+  /* Custom cursor (computers only; see Cursor in site/ui/motion.tsx). */
+  .cursor-dot,
+  .cursor-ring {
+    position: fixed;
+    left: 0;
+    top: 0;
+    z-index: 90;
+    pointer-events: none;
+    opacity: 0;
+    transition: opacity 0.3s;
+  }
+  html.has-cursor .cursor-dot,
+  html.has-cursor .cursor-ring {
+    opacity: 1;
+  }
+  html.has-cursor,
+  html.has-cursor a,
+  html.has-cursor button,
+  html.has-cursor summary {
+    cursor: none;
+  }
+  /* A modal dialog paints above the custom cursor, so it keeps the normal pointer. */
+  html.has-cursor dialog[open],
+  html.has-cursor dialog[open] * {
+    cursor: auto;
+  }
+  html.has-cursor dialog[open] :is(a, button, summary) {
+    cursor: pointer;
+  }
+  .cursor-dot {
+    width: 6px;
+    height: 6px;
+    margin: -3px 0 0 -3px;
+    border-radius: 999px;
+    background: var(--color-lime);
+  }
+  .cursor-ring {
+    display: grid;
+    place-items: center;
+    width: 38px;
+    height: 38px;
+    margin: -19px 0 0 -19px;
+    border: 1.5px solid rgb(199 243 23 / 0.65);
+    border-radius: 999px;
+    transition:
+      width 0.4s var(--ease-out-expo),
+      height 0.4s var(--ease-out-expo),
+      margin 0.4s var(--ease-out-expo),
+      background-color 0.3s,
+      border-color 0.3s,
+      opacity 0.3s;
+  }
+  .cursor-ring.is-hot {
+    width: 62px;
+    height: 62px;
+    margin: -31px 0 0 -31px;
+    background: rgb(199 243 23 / 0.1);
+  }
+  .cursor-ring.has-label {
+    width: 86px;
+    height: 86px;
+    margin: -43px 0 0 -43px;
+    background: var(--color-lime);
+    border-color: var(--color-lime);
+  }
+  .cursor-ring span {
+    font-family: var(--font-display);
+    font-style: italic;
+    font-weight: 800;
+    font-size: 0.82rem;
+    text-transform: uppercase;
+    letter-spacing: 0.06em;
+    color: var(--color-night);
+    opacity: 0;
+    transition: opacity 0.2s;
+  }
+  .cursor-ring.has-label span {
+    opacity: 1;
+  }
+  [data-magnetic] {
+    transition: transform 0.45s var(--ease-out-expo);
+  }
+  /* Intro curtain. */
+  .preloader {
+    transition: transform 1s var(--ease-out-expo);
+  }
+  .preloader.is-leaving {
+    transform: translateY(-100%);
+  }
+  .preloader .preloader-inner {
+    transition: opacity 0.4s;
+  }
+  .preloader.is-leaving .preloader-inner {
+    opacity: 0;
+  }
+  /* Lenis smooth scroll. */
+  html.lenis,
+  html.lenis body {
+    height: auto;
+  }
+  .lenis:not(.lenis-autoToggle).lenis-stopped {
+    overflow: clip;
+  }
+  .lenis [data-lenis-prevent] {
+    overscroll-behavior: contain;
+  }
+  .lenis.lenis-smooth iframe {
+    pointer-events: none;
+  }
+}
+
+@media (prefers-reduced-motion: no-preference) {
+  .word {
+    transition: transform 1.1s var(--ease-out-expo);
+    transition-delay: calc(var(--i, 0) * 60ms);
+  }
+  [data-words="out"] .word {
+    transform: translateY(112%) rotate(5deg);
+  }
+  /* The hero headline waits for the intro curtain. */
+  html[data-intro="pending"] .hero-line {
+    animation-play-state: paused;
+  }
+}
+
 @media (prefers-reduced-motion: reduce) {
+  [data-variant="mask"][data-reveal] {
+    clip-path: none !important;
+  }
   [data-reveal] {
     opacity: 1 !important;
     transform: none !important;

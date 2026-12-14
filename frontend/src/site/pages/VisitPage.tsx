@@ -86,7 +86,7 @@ export function VisitPage() {
             <Reveal>
               <MapCard />
             </Reveal>
-            <Reveal delay={100} className="overflow-hidden rounded-[2rem] border border-line/60">
+            <Reveal delay={100} variant="mask" className="overflow-hidden rounded-[2rem] border border-line/60">
               <p className="bg-court px-5 py-4 text-sm font-semibold">{t.visit.lookTitle}</p>
               <Picture id="exterior" sizes="(min-width: 1024px) 50vw, 100vw" imgClassName="aspect-[4/3] w-full object-cover" />
             </Reveal>

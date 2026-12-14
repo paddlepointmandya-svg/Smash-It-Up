@@ -128,7 +128,9 @@ export function Countdown({ until, onExpire, className }: { until: string; onExp
 export function Logo({ className, size = 44 }: { className?: string; size?: number }) {
   return (
     <img
-      src="/brand/smash-it-up-logo.webp"
+      src="/brand/smash-it-up-logo-256.webp"
+      srcSet="/brand/smash-it-up-logo-96.webp 96w, /brand/smash-it-up-logo-160.webp 160w, /brand/smash-it-up-logo-256.webp 256w"
+      sizes={`${size}px`}
       alt="Smash It Up"
       width={size}
       height={size}
@@ -141,7 +143,7 @@ export function Logo({ className, size = 44 }: { className?: string; size?: numb
 export function KvsCredit({ className }: { className?: string }) {
   return (
     <p className={clsx("flex items-center gap-2 text-sm text-fog", className)}>
-      <img src="/brand/kvs-ventures-logo.png" alt="" width={22} height={22} className="opacity-90" />
+      <img src="/brand/kvs-ventures-logo-64.webp" alt="" width={22} height={22} loading="lazy" decoding="async" className="opacity-90" />
       <span>
         Operated by <span className="font-semibold text-[#7fb0e6]">KVS Ventures</span>
       </span>

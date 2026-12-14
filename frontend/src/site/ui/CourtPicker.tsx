@@ -71,6 +71,7 @@ export function CourtPicker({ className }: { className?: string }) {
                   key={s.court.id}
                   to={`/book/${s.court.slug}`}
                   onClick={() => track("court_tap", { state: s.state })}
+                  data-cursor={t.cursor.play}
                   className="group flex flex-col gap-3 rounded-2xl p-2 outline-offset-4 transition-transform duration-300 hover:-translate-y-1"
                   aria-label={`${s.court.name}: ${line(s)}. ${t.status.tap}`}
                 >

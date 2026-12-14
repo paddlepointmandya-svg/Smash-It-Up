@@ -26,8 +26,8 @@ Privacy, Terms and Cancellation are drafted from how the system works and show a
 
 | Item | Why it waits |
 |---|---|
-| Push the branch and open a pull request | Your approval to publish code |
-| Merge and deploy, connect `smashitup.in`, set `VITE_PUBLIC_ORIGIN` and `PUBLIC_BASE_URL` | Deployment. Print QR stickers only after this |
+| Merge the premium 3D pull request (`feature/premium-3d`) | Merging to `main` deploys the live site |
+| Connect `smashitup.in`, set `VITE_PUBLIC_ORIGIN` and `PUBLIC_BASE_URL` | Needs the Render account that hosts the service. Print QR stickers only after this |
 | Higgsfield shots 1 to 3 (22.5 to 37.5 credits) | Spending (HIGGSFIELD_SHOTS.md) |
 | Storage for admin uploads (photos, gallery, 360°), e.g. Cloudflare R2 free tier | New account. Render's free disk is wiped on every deploy |
 | Analytics (privacy-friendly) | Provider choice and a CSP change. Events are already wired and do nothing until set up |

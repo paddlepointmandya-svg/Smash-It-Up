@@ -45,7 +45,12 @@ function Lightbox({
   useEffect(() => {
     const d = ref.current;
     if (d && !d.open) d.showModal();
-    return () => d?.close();
+    // Hold the page still behind the viewer (smooth scroll would otherwise keep moving it).
+    window.dispatchEvent(new Event("siu:scroll-lock"));
+    return () => {
+      d?.close();
+      window.dispatchEvent(new Event("siu:scroll-unlock"));
+    };
   }, []);
 
   const move = (step: number) => onMove((index + step + items.length) % items.length);

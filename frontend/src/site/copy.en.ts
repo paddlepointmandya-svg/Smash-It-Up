@@ -128,7 +128,11 @@ export const en = {
     landmark: "Opposite the District Jail",
     finalLines: ["Play hard.", "Stay active."],
     finalBody: "Your court is waiting.",
+    captions: (courts: number) => [courts === 2 ? "Two courts." : `${courts} courts.`, "One game.", "Step inside."],
+    loading: "Setting up the courts",
+    skip: "Skip intro",
   },
+  cursor: { view: "View", play: "Play", open: "Open" },
   play: {
     metaTitle: "Play pickleball",
     metaDescription:

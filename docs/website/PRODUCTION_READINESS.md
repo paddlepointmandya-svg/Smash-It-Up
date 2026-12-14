@@ -1,6 +1,6 @@
 # Production readiness: website upgrade
 
-Branch `feature/immersive-site` on top of `main` `ee995fb`. Nothing has been pushed or deployed.
+The website went live from PR #13 (`main` `760908d`, 14 Dec). The premium 3D pass is PR #14 (`feature/premium-3d`). It waits for approval because merging deploys.
 
 ## Tests
 
@@ -18,13 +18,14 @@ Branch `feature/immersive-site` on top of `main` `ee995fb`. Nothing has been pus
 |---|---|---|---|---|---|
 | Old home page | 67 | 3.4 s | 5.9 s | 220 ms | 0.05 |
 | New home page | 72 | 2.8 s | 4.5 s | 340 ms | 0.03 |
+| Home page, premium pass (3 runs) | 74–78 | 2.8 s | 3.5–4.0 s | 330–390 ms | 0.012 |
 | Book page | 82 | 1.7 s | 3.1 s | 440 ms | 0 |
 
 Accessibility 100, SEO 100, best practices 96 on the new home page.
 
 The site now sends compressed files (Brotli). JavaScript drops from 501 KB to 132 KB, and the booking and QR pages benefit too. The lab LCP target of 2.5 s on slow 4G is not met yet. The fix is a server-rendered home hero (next phase). On typical 4G it should be lower.
 
-Bundle: the main script is 156 KB gzipped (was 138 KB). The 3D engine is 145 KB gzipped, loads only on computers and strong phones, and only after the page loads.
+Bundle: the main script is 159 KB gzipped. The 3D arena is 151 KB gzipped and smooth scrolling 6 KB. Both load only on devices that get the 3D, and only after the page loads. Lighthouse runs on a software renderer, so it measures the still-image path. A phone or laptop with a real GPU also downloads and runs the arena after load.
 
 ## Security review
 

@@ -46,7 +46,12 @@ export function SiteHeader({ overlay }: { overlay: boolean }) {
 
   useEffect(() => setOpen(false), [pathname]);
   useEffect(() => {
-    const on = () => setScrolled(window.scrollY > 24);
+    // Over the pinned 3D hero the header stays see-through until the story has played out.
+    const on = () => {
+      const hero = document.querySelector<HTMLElement>("[data-pinned-hero]");
+      const limit = hero ? hero.offsetTop + hero.offsetHeight - window.innerHeight : 24;
+      setScrolled(window.scrollY > limit);
+    };
     on();
     window.addEventListener("scroll", on, { passive: true });
     return () => window.removeEventListener("scroll", on);
@@ -60,9 +65,11 @@ export function SiteHeader({ overlay }: { overlay: boolean }) {
       }
     };
     document.documentElement.classList.add("overflow-hidden");
+    window.dispatchEvent(new Event("siu:scroll-lock"));
     window.addEventListener("keydown", onKey);
     return () => {
       document.documentElement.classList.remove("overflow-hidden");
+      window.dispatchEvent(new Event("siu:scroll-unlock"));
       window.removeEventListener("keydown", onKey);
     };
   }, [open]);
@@ -113,6 +120,7 @@ export function SiteHeader({ overlay }: { overlay: boolean }) {
             <Link
               to="/book"
               onClick={() => track("book_click", { from: "header" })}
+            data-magnetic
               className="btn-shine inline-flex min-h-10 items-center rounded-full bg-lime px-4 text-sm font-bold uppercase tracking-wide text-night transition hover:bg-lime-dim lg:min-h-11 lg:px-5"
             >
               {t.nav.book}
@@ -134,6 +142,7 @@ export function SiteHeader({ overlay }: { overlay: boolean }) {
       <div
         id="site-menu"
         hidden={!open}
+        data-lenis-prevent
         className="fixed inset-x-0 bottom-0 top-16 z-40 overflow-y-auto bg-night/97 px-6 pb-10 pt-6 backdrop-blur-xl lg:hidden"
       >
         <nav aria-label={t.nav.main} className="flex flex-col">

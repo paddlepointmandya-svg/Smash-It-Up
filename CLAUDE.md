@@ -18,7 +18,10 @@ Repo: `paddlepointmandya-svg/smash-it-up` (public — never commit secrets). Wor
   (`lib/messages.ts` — one source of words, so Cloud API templates can match it later). Free, no Meta account
 - ✅ Public website (ADR-031; `frontend/src/site/`, `docs/website/`): cinematic home with code-built 3D, Play,
   Pricing (live), Tour walkthrough, Gallery, About, Visit, FAQ, policy drafts, English + ಕನ್ನಡ; owner items in
-  `docs/website/PENDING.md`. Media rebuilds with `scripts/build_media.py`
+  `docs/website/PENDING.md`. Media rebuilds with `scripts/build_media.py`; small logos with `scripts/build_brand_icons.py`
+- ✅ Premium 3D (ADR-032; `frontend/src/site/three/`, `site/ui/motion.tsx`): pinned scroll story (lamps strike → both
+  courts → serve → net), device tiers decided before any GPU probe, adaptive resolution; Lenis, cursor, intro and
+  word reveals on showcase pages only. Test the 3D in a headless browser with `?force3d=1`
 - ⏭ Phase 4: Razorpay adapter (test mode), receipts PDF, cash drawer (reconciles against settled refunds)
 - ✅ Pushed; PR #1. CodeRabbit: 12 findings fixed. Go-live path: Render free + Neon free (`render.yaml`, root `Dockerfile`, DEPLOYMENT_GUIDE §0); online self-booking off until Razorpay
 - Roadmap: `docs/IMPLEMENTATION_ROADMAP.md` · Decisions: `docs/DECISION_LOG.md`
