@@ -61,8 +61,10 @@ function LiveChip() {
   );
 }
 
+// The still render is square: in short windows it is sized by height and kept below the header (80px), so it never
+// rises behind the navigation.
 const HERO_STILL_POSITION =
-  "pointer-events-none absolute -right-[3vw] top-14 w-[86vw] sm:-right-[8vw] sm:top-10 sm:w-[78vw] lg:-right-[1vw] lg:top-1/2 lg:w-[min(52vw,880px)] lg:-translate-y-1/2";
+  "pointer-events-none absolute -right-[3vw] top-14 w-[86vw] sm:-right-[8vw] sm:top-10 sm:w-[min(78vw,calc(100svh-5rem))] lg:-right-[1vw] lg:top-[calc(50%+2.5rem)] lg:w-[min(52vw,880px,calc(100svh-7rem))] lg:-translate-y-1/2";
 
 const smoothstep = (a: number, b: number, x: number) => {
   const t = Math.max(0, Math.min(1, (x - a) / (b - a)));
