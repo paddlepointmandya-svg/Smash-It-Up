@@ -29,14 +29,19 @@ Start each session by reading this file, PENDING.md and IMPLEMENTATION_PLAN.md.
   - BigRock DNS (TTL 4 h): `@` A `216.24.57.1` and `www` CNAME `smash-it-up.onrender.com`. Nothing else in the zone was touched.
   - Render environment: `VITE_PUBLIC_ORIGIN` and `PUBLIC_BASE_URL` set to `https://smashitup.in`, then rebuilt and deployed (succeeded in 1 min 30 s). Canonical links, the link-preview image and the sitemap now use `https://smashitup.in`, and QR codes and booking links do too. `ALLOWED_HOSTS` and `CORS_ORIGINS` are unchanged while `APP_ENV=staging`.
   - BigRock's own DNS servers take a few hours to agree. Until they do, some visitors may briefly reach the old placeholder (127.0.0.1).
+- **14 Dec, permanent printed QR codes (ADR-030, PR #18):**
+  - The codes are readable and never change: `smashitup.in/q/court-1`, `/q/court-2` and `/q/smash-it-up` (both courts). Each opens the booking page directly, with the court already chosen. Migration 0010 switches the live codes in place, so scan counts are kept.
+  - The rotate endpoint and the "Replace code" button are gone. Codes render at error-correction level Q, so a scuffed sticker still scans.
+  - `/directions` (the "Find us" code) hands straight over to Google Maps at the owner's pin.
+  - `scripts/build_qr_posters.py` writes the print files: five A4 posters, a cut-out sheet, and an SVG and PNG of each code. All five codes were decoded from the generated files.
 - Higgsfield: 0 credits spent.
 
 ## Next
 
-1. Your items (PENDING.md): BigRock domain verification by 10 March 2027, Higgsfield shots, storage.
-2. Check the live site on a phone.
-3. Compress API responses (availability is about 11 KB per duration, uncompressed). Apply it to `/api` only, never to video (byte ranges).
-4. Before printing QR stickers: build ADR-030 (permanent printed codes). It is in the Project's decision log but not in the code: `main` still has QR rotation and no migration 0010.
+1. Merge PR #18 (it deploys, and migration 0010 runs on the live database). Then scan all five codes on a phone and print the stickers.
+2. Your items (PENDING.md): BigRock domain verification by 10 March 2027, Higgsfield shots, storage.
+3. Check the live site on a phone.
+4. Compress API responses (availability is about 11 KB per duration, uncompressed). Apply it to `/api` only, never to video (byte ranges).
 5. 360° viewer and admin tour editor once panoramas exist; admin media manager.
 6. Server-rendered home hero (LCP under 2.5 s on slow 4G).
 

@@ -99,7 +99,7 @@ Base URL: `/api/v1` · JSON only · interactive schema at `/api/docs` (OpenAPI 3
 | GET/POST | `/admin/court-blocks`, POST `/admin/court-blocks/{id}/cancel` | courts.manage |
 | GET/POST | `/admin/pricing-rules`, PATCH/DELETE `/admin/pricing-rules/{id}` | pricing.manage |
 | GET/PUT | `/admin/settings/booking-policy` | settings.manage (GET: bookings.view) |
-| GET | `/admin/qr-codes`, POST `/admin/qr-codes/ensure`, GET `/admin/qr-codes/{id}/image?format=svg\|png&scale=`, POST `/admin/qr-codes/{id}/rotate` | qr.manage |
+| GET | `/admin/qr-codes`, POST `/admin/qr-codes/ensure`, GET `/admin/qr-codes/{id}/image?format=svg\|png&scale=` (codes are permanent, ADR-030: no rotate) | qr.manage |
 | GET/POST | `/admin/staff`, PATCH `/admin/staff/{id}`; GET `/admin/roles` | staff.manage (from a global role → global grants; from a venue role → grants at that venue only, and no edits to centrally managed accounts). Password changes sign the user out everywhere |
 | GET/POST | `/admin/products?include_inactive=`, PATCH `/admin/products/{id}` | inventory.view / inventory.manage — POST takes `opening_qty` |
 | POST | `/admin/products/{id}/receive` `{quantity, unit_cost_paise?, note?}` · `/count` `{counted, reason?}` · `/write-off` `{quantity, reason}` | inventory.manage — every change writes a stock movement |

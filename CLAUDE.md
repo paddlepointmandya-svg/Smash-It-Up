@@ -27,6 +27,9 @@ Repo: `paddlepointmandya-svg/smash-it-up` (public — never commit secrets). Wor
 - ✅ Live at **https://smashitup.in** (14 Dec): Render custom domain (+ `www` redirect); BigRock DNS `@` A `216.24.57.1`,
   `www` CNAME `smash-it-up.onrender.com`; `VITE_PUBLIC_ORIGIN` = `PUBLIC_BASE_URL` = `https://smashitup.in` (dashboard env,
   not in `render.yaml`). Owner must finish BigRock eKYC + email verification by 10 Mar 2027 or the domain is deactivated
+- ✅ Permanent printed QR codes (ADR-030; migration 0010; `tests/test_qr_and_venue.py`): codes = court/facility slug
+  (`/q/court-1`, `/q/court-2`, `/q/smash-it-up`), never rotated; `/directions` → Google Maps. Print files:
+  `uv run scripts/build_qr_posters.py --out <folder>` (5 A4 posters + cut sheet + SVG/PNG). Never change a printed path
 - Roadmap: `docs/IMPLEMENTATION_ROADMAP.md` · Decisions: `docs/DECISION_LOG.md`
 
 ## Commands

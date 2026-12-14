@@ -1,6 +1,6 @@
 # Production readiness: website upgrade
 
-The website went live from PR #13 (`main` `760908d`, 14 Dec). The premium 3D pass is PR #14 (`feature/premium-3d`). It waits for approval because merging deploys.
+The website went live from PR #13 (`main` `760908d`, 14 Dec). The premium 3D pass (PR #14) went live at 08:45 IST, and `smashitup.in` at about 15:00 IST. Permanent printed QR codes (ADR-030) are PR #18.
 
 ## Tests
 
@@ -37,13 +37,13 @@ Bundle: the main script is 159 KB gzipped. The 3D arena is 151 KB gzipped and sm
 - Compression applies to text files only. Video keeps byte-range support, which iPhones need.
 - **Still open (owner decisions):** the public repo, and "My bookings" showing a phone number's upcoming slots (ADR-027).
 
-## Deploy (after approval)
+## Deploy steps
 
-1. Merge the pull request into `main`. Render auto-deploys `main`.
+1. Merge the pull request into `main`. Render auto-deploys `main`. **Done for PR #13 and PR #14.**
 2. In Render → Environment, set `VITE_PUBLIC_ORIGIN=https://smashitup.in`. This is used at build time for canonical links, the link-preview image and the sitemap. Also set `PUBLIC_BASE_URL=https://smashitup.in`. `ALLOWED_HOSTS` and `CORS_ORIGINS` can stay at their defaults while `APP_ENV=staging`, because the site and API share one origin. **Done 14 Dec.**
 3. Connect `smashitup.in` in Render (custom domain) and add the DNS records it shows at BigRock: `@` A `216.24.57.1` and `www` CNAME `smash-it-up.onrender.com`. **Done 14 Dec; both domains verified with certificates.**
 4. Check: `/`, `/book`, `/tour`, `/contact`, `/sitemap.xml`, video playback on an iPhone, and the Kannada switch.
-5. Print the court QR stickers only after step 3.
+5. Print the QR stickers only after step 3 **and** once ADR-030 (permanent codes, PR #18) is live. Scan each code on a phone first. `uv run scripts/build_qr_posters.py --out <folder>` writes the print files.
 6. Submit the sitemap in Google Search Console and create the Google Business Profile at the same pin.
 
 **Rollback:** use Render → Deploys → Rollback, or revert the merge commit on `main`.

@@ -8,6 +8,7 @@ import { MyBookingsPage } from "./customer/MyBookingsPage";
 import { MockPayPage, PaymentStatusPage } from "./customer/PaymentPages";
 import { QrEntryPage } from "./customer/QrEntryPage";
 import { AdminNotFound, BootFallback, NotFoundPage, RouteError } from "./shell";
+import { DirectionsPage } from "./site/pages/DirectionsPage";
 import { HomePage } from "./site/pages/HomePage";
 
 /**
@@ -62,6 +63,8 @@ export const routes: RouteObject[] = [
           },
         ],
       },
+      // Printed "Find us" QR code (ADR-030): straight to Google Maps, no site chrome.
+      { path: "directions", Component: DirectionsPage },
       {
         path: "admin/login",
         lazy: () => import("./admin/LoginPage").then((m) => ({ Component: m.LoginPage })),

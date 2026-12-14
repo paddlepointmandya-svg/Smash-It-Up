@@ -80,8 +80,8 @@ sequenceDiagram
   participant A as API
   participant D as Postgres
   participant G as Gateway (mock/Razorpay)
-  C->>W: Scan Court 1 QR (/q/abc123)
-  W->>A: GET /public/qr/abc123
+  C->>W: Scan Court 1 QR (/q/court-1)
+  W->>A: GET /public/qr/court-1
   A-->>W: court_id, facility
   W->>A: GET /public/facilities/smash-it-up/availability?date&duration
   A->>D: windows, blocks, blocking bookings, pricing
@@ -102,7 +102,7 @@ sequenceDiagram
 
 React 19 + TypeScript + Vite + Tailwind CSS v4 + React Router + TanStack Query.
 
-- **Customer app** (`/`, `/book`, `/book/:courtSlug`, `/q/:code`, `/checkout`, `/booking/:reference`, `/my-bookings`, `/contact`): mobile-first, dark sports-tech theme from the logo palette.
+- **Customer app** (`/`, `/book`, `/book/:courtSlug`, `/q/:code`, `/directions`, `/checkout`, `/booking/:reference`, `/my-bookings`, `/contact`): mobile-first, dark sports-tech theme from the logo palette.
 - **Admin app** (`/admin/*`): live courts, bookings, walk-in, check-in, customers, courts and maintenance, pricing, QR management, staff, settings. Built for tablet and desktop.
 - **Design system** (`src/design-system`): tokens (lime `#C7F317`, electric blue, deep navy `#04294A`/`#07131C`, black, white) plus Button, Card, Badge, Input, Select, Dialog, Sheet, Tabs, Table, StatusPill, Toast, Skeleton, EmptyState.
 - **Data:** a typed API client; TanStack Query; availability refetches every 15 s and on focus (live enough for two courts; SSE later — ADR-011).

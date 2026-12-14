@@ -2,14 +2,17 @@ import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { render, screen, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import type { ReactNode } from "react";
-import { MemoryRouter } from "react-router";
+import { MemoryRouter, type RouteObject } from "react-router";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { parsePin } from "../admin/SettingsPage";
 import type { Availability, FacilityPublic } from "../lib/types";
+import { routes } from "../router";
+import { DIRECTIONS_URL } from "../site/content";
 import { en } from "../site/copy.en";
 import { buildFacts } from "../site/facts";
 import { LangProvider } from "../site/i18n";
 import { LangToggle } from "../site/layout/SiteHeader";
+import { DirectionsPage, handOver } from "../site/pages/DirectionsPage";
 import { HomePage } from "../site/pages/HomePage";
 import { cancellationPolicy, termsPolicy } from "../site/policies";
 import { Preloader } from "../site/ui/motion";
@@ -162,6 +165,21 @@ describe("policies", () => {
     expect(text).toContain("at least 24 hours before your start time for a 60% refund");
     expect(text).toContain("no refund");
     expect(JSON.stringify(termsPolicy(f))).toContain("is not a booking until the desk confirms it");
+  });
+});
+
+describe("printed QR targets", () => {
+  it("/directions hands straight over to Google Maps at the owner's pin", () => {
+    const go = vi.spyOn(handOver, "go").mockImplementation(() => {});
+    render(<DirectionsPage />);
+    expect(go).toHaveBeenCalledWith("https://www.google.com/maps/dir/?api=1&destination=12.5141592,76.8805847");
+    expect(screen.getByRole("link", { name: /directions to smash it up/i }).getAttribute("href")).toBe(DIRECTIONS_URL);
+    go.mockRestore();
+  });
+
+  it("keeps every printed path routed", () => {
+    const paths = (rs: RouteObject[]): string[] => rs.flatMap((r) => [r.path ?? "", ...paths(r.children ?? [])]);
+    expect(paths(routes)).toEqual(expect.arrayContaining(["directions", "q/:code", "book/:courtSlug", "book"]));
   });
 });
 

@@ -1,4 +1,4 @@
-"""QR management for printed court/facility codes."""
+"""QR management for printed court/facility codes. Codes are permanent (ADR-030): list, ensure and print only."""
 
 import uuid
 from typing import Annotated, Literal
@@ -38,13 +38,6 @@ def ensure_codes(db: DbSession, facility: CurrentFacility, _: Perm("qr.manage"))
     service.ensure_default_codes(db, facility)
     db.commit()
     return [_out(q) for q in service.list_codes(db, facility.id)]
-
-
-@router.post("/qr-codes/{qr_id}/rotate", response_model=QrCodeOut)
-def rotate(qr_id: uuid.UUID, db: DbSession, facility: CurrentFacility, principal: Perm("qr.manage")) -> QrCodeOut:
-    qr = service.rotate(db, facility, qr_id, principal.actor)
-    db.commit()
-    return _out(qr)
 
 
 @router.get("/qr-codes/{qr_id}/image")

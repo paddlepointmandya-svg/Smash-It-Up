@@ -33,6 +33,7 @@ Privacy, Terms and Cancellation are drafted from how the system works and show a
 
 | Item | Why it waits |
 |---|---|
+| Merge PR #18 (permanent QR codes), then print the stickers | Merging deploys the site and runs migration 0010 on the live database. Print only after all five codes scan correctly on a phone |
 | Higgsfield shots 1 to 3 (22.5 to 37.5 credits) | Spending (HIGGSFIELD_SHOTS.md) |
 | Storage for admin uploads (photos, gallery, 360°), e.g. Cloudflare R2 free tier | New account. Render's free disk is wiped on every deploy |
 | Analytics (privacy-friendly) | Provider choice and a CSP change. Events are already wired and do nothing until set up |

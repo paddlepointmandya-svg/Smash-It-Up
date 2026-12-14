@@ -1,4 +1,7 @@
-"""Printed QR codes (facility / per-court). Rotatable if a sticker is tampered with; scans are counted."""
+"""Printed QR codes (facility / per-court). Permanent once created (ADR-030); scans are counted.
+
+``rotated_from_id`` is a legacy column from the old rotation feature (ADR-012) and is no longer written.
+"""
 
 from __future__ import annotations
 

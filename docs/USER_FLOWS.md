@@ -46,7 +46,7 @@ Refunds move `paid` → `refund_pending` (counter refunds until the desk hands t
 ## 3. Flows
 
 ### F1 — QR walk-up booking (primary)
-1. Player scans the **Court 1** sticker → `/q/{code}`; the SPA resolves the code, records the scan, and opens `/book/court-1?src=qr`.
+1. Player scans the **Court 1** sticker → `/q/court-1` (permanent, ADR-030); the SPA resolves the code, records the scan, and opens `/book/court-1?qr=court-1` straight away. The entrance sticker (`/q/smash-it-up`) opens `/book` with both courts.
 2. Today is preselected, along with a 60-minute duration and the next free slots. Each slot shows its price and peak/off-peak label.
 3. Player taps **18:00–19:00 · ₹600** → **Continue**.
 4. Phone number → OTP (dev: code echoed; prod: WhatsApp/SMS) → name, if new.
