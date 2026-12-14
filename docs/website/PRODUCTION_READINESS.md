@@ -40,8 +40,8 @@ Bundle: the main script is 159 KB gzipped. The 3D arena is 151 KB gzipped and sm
 ## Deploy (after approval)
 
 1. Merge the pull request into `main`. Render auto-deploys `main`.
-2. In Render → Environment, set `VITE_PUBLIC_ORIGIN=https://smashitup.in`. This is used at build time for canonical links, the link-preview image and the sitemap. Also set `PUBLIC_BASE_URL=https://smashitup.in`, `ALLOWED_HOSTS` and `CORS_ORIGINS` for the domain.
-3. Connect `smashitup.in` in Render (custom domain) and add the DNS records it shows at BigRock.
+2. In Render → Environment, set `VITE_PUBLIC_ORIGIN=https://smashitup.in`. This is used at build time for canonical links, the link-preview image and the sitemap. Also set `PUBLIC_BASE_URL=https://smashitup.in`. `ALLOWED_HOSTS` and `CORS_ORIGINS` can stay at their defaults while `APP_ENV=staging`, because the site and API share one origin. **Done 14 Dec.**
+3. Connect `smashitup.in` in Render (custom domain) and add the DNS records it shows at BigRock: `@` A `216.24.57.1` and `www` CNAME `smash-it-up.onrender.com`. **Done 14 Dec; both domains verified with certificates.**
 4. Check: `/`, `/book`, `/tour`, `/contact`, `/sitemap.xml`, video playback on an iPhone, and the Kannada switch.
 5. Print the court QR stickers only after step 3.
 6. Submit the sitemap in Google Search Console and create the Google Business Profile at the same pin.

@@ -24,6 +24,9 @@ Repo: `paddlepointmandya-svg/smash-it-up` (public — never commit secrets). Wor
   word reveals on showcase pages only. Test the 3D in a headless browser with `?force3d=1`
 - ⏭ Phase 4: Razorpay adapter (test mode), receipts PDF, cash drawer (reconciles against settled refunds)
 - ✅ Pushed; PR #1. CodeRabbit: 12 findings fixed. Go-live path: Render free + Neon free (`render.yaml`, root `Dockerfile`, DEPLOYMENT_GUIDE §0); online self-booking off until Razorpay
+- ✅ Live at **https://smashitup.in** (14 Dec): Render custom domain (+ `www` redirect); BigRock DNS `@` A `216.24.57.1`,
+  `www` CNAME `smash-it-up.onrender.com`; `VITE_PUBLIC_ORIGIN` = `PUBLIC_BASE_URL` = `https://smashitup.in` (dashboard env,
+  not in `render.yaml`). Owner must finish BigRock eKYC + email verification by 10 Mar 2027 or the domain is deactivated
 - Roadmap: `docs/IMPLEMENTATION_ROADMAP.md` · Decisions: `docs/DECISION_LOG.md`
 
 ## Commands

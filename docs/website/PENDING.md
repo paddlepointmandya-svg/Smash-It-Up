@@ -22,12 +22,17 @@ Privacy, Terms and Cancellation are drafted from how the system works and show a
 - Camera originals of the court and paddle clips, a vector logo (SVG, AI or CDR), and new evening footage in **portrait and landscape**: walk-in, through the net, both courts wide, a rally from behind (only players who agree), and a paddle close-up.
 - 360° panoramas: see TOUR_CAPTURE_GUIDE.md.
 
+## Domain: smashitup.in (live since 14 Dec)
+
+1. **Finish BigRock's domain verification before 10 March 2027.** BigRock shows eKYC (via Digio) and email verification as pending for smashitup.in. If they are not done by then, BigRock deactivates the domain and the site stops loading at smashitup.in. Do both in BigRock → Orders → smashitup.in (the "Resend Email" button covers the email part).
+2. **Domain Protect+ invoice (₹1,766.46, emailed 10 Dec):** an optional security add-on, unpaid. The domain is registered until 10 Dec 2029 and works without it. Your call.
+3. **Turn on two-step login for the BigRock account** (BigRock offers it on the dashboard). Whoever controls that account controls the site's address.
+4. **Delete `BOOTSTRAP_OWNER_PASSWORD` in Render → Environment** once the owner has signed in, as `render.yaml` says. It is still set.
+
 ## Decisions and approvals
 
 | Item | Why it waits |
 |---|---|
-| Merge the premium 3D pull request (`feature/premium-3d`) | Merging to `main` deploys the live site |
-| Connect `smashitup.in`, set `VITE_PUBLIC_ORIGIN` and `PUBLIC_BASE_URL` | Needs the Render account that hosts the service. Print QR stickers only after this |
 | Higgsfield shots 1 to 3 (22.5 to 37.5 credits) | Spending (HIGGSFIELD_SHOTS.md) |
 | Storage for admin uploads (photos, gallery, 360°), e.g. Cloudflare R2 free tier | New account. Render's free disk is wiped on every deploy |
 | Analytics (privacy-friendly) | Provider choice and a CSP change. Events are already wired and do nothing until set up |
