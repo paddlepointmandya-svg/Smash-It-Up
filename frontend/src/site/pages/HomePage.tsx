@@ -52,7 +52,7 @@ function LiveChip() {
   return (
     <a
       href="#live"
-      className="hero-line mt-8 inline-flex items-center gap-2.5 self-start rounded-full border border-line/80 bg-night/60 px-4 py-2 text-sm font-semibold text-chalk backdrop-blur transition hover:border-lime"
+      className="hero-line mt-8 inline-flex items-center gap-2.5 [@media(max-height:720px)]:mt-4 self-start rounded-full border border-line/80 bg-night/60 px-4 py-2 text-sm font-semibold text-chalk backdrop-blur transition hover:border-lime"
       style={{ animationDelay: "760ms" }}
     >
       <span className={clsx("size-2 rounded-full", f.free > 0 ? "pulse-available bg-lime" : "bg-warn")} aria-hidden />
@@ -74,7 +74,10 @@ function HeroCopy({ onExplore }: { onExplore?: (e: MouseEvent<HTMLAnchorElement>
   return (
     <>
       <p className="kicker hero-line">{t.home.heroKicker}</p>
-      <h1 id="hero-title" className="display-xl mt-5 text-[12.4vw] sm:text-[9.6vw] lg:text-[min(6vw,7rem)]">
+      <h1
+        id="hero-title"
+        className="display-xl mt-5 text-[min(12.4vw,12.5svh)] sm:text-[min(9.6vw,12.5svh)] lg:text-[min(6vw,7rem,12.5svh)] [@media(max-height:720px)]:mt-3"
+      >
         {t.home.heroLines.map((line, i) => (
           <span
             key={line}
@@ -85,10 +88,16 @@ function HeroCopy({ onExplore }: { onExplore?: (e: MouseEvent<HTMLAnchorElement>
           </span>
         ))}
       </h1>
-      <p className="hero-line mt-6 max-w-md text-lg text-mist sm:text-xl" style={{ animationDelay: "520ms" }}>
+      <p
+        className="hero-line mt-6 max-w-md text-lg text-mist sm:text-xl [@media(max-height:720px)]:mt-4 [@media(max-height:480px)]:hidden"
+        style={{ animationDelay: "520ms" }}
+      >
         {t.home.heroSub}
       </p>
-      <div className="hero-line mt-8 flex flex-col gap-3 sm:flex-row" style={{ animationDelay: "640ms" }}>
+      <div
+        className="hero-line mt-8 flex flex-col gap-3 sm:flex-row [@media(max-height:720px)]:mt-5"
+        style={{ animationDelay: "640ms" }}
+      >
         <Link
           to="/book"
           className={ctaPrimary}
@@ -140,7 +149,7 @@ function StillHero() {
       <CourtFloor />
       <div className="grain pointer-events-none absolute inset-0 -z-10" aria-hidden />
       <HeroStill className={HERO_STILL_POSITION} />
-      <div className="relative z-10 mx-auto flex w-full max-w-7xl flex-1 flex-col justify-end px-4 pb-16 pt-28 sm:px-6 lg:justify-center lg:pb-20">
+      <div className="relative z-10 mx-auto flex w-full max-w-7xl flex-1 flex-col justify-end px-4 pb-16 pt-28 sm:px-6 lg:justify-center lg:pb-20 [@media(max-height:720px)]:pt-24 lg:[@media(max-height:720px)]:pb-10 [@media(max-height:480px)]:pb-6 lg:[@media(max-height:480px)]:pb-6">
         <HeroCopy />
       </div>
       <ScrollCue />
@@ -288,7 +297,7 @@ function CinematicHero({ tier, onFail }: { tier: Tier; onFail: () => void }) {
 
         <div
           className={clsx(
-            "relative z-10 mx-auto flex h-full w-full max-w-7xl flex-col justify-end px-4 pb-16 pt-28 sm:px-6 lg:justify-center lg:pb-20",
+            "relative z-10 mx-auto flex h-full w-full max-w-7xl flex-col justify-end px-4 pb-16 pt-28 sm:px-6 lg:justify-center lg:pb-20 [@media(max-height:720px)]:pt-24 lg:[@media(max-height:720px)]:pb-10 [@media(max-height:480px)]:pb-6 lg:[@media(max-height:480px)]:pb-6",
             heroOut > 0.9 && "pointer-events-none",
           )}
           style={{ opacity: 1 - heroOut, transform: `translate3d(0, ${-heroOut * 80}px, 0)` }}
