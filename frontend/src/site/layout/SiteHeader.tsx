@@ -65,9 +65,11 @@ export function SiteHeader({ overlay }: { overlay: boolean }) {
       }
     };
     document.documentElement.classList.add("overflow-hidden");
+    window.dispatchEvent(new Event("siu:scroll-lock"));
     window.addEventListener("keydown", onKey);
     return () => {
       document.documentElement.classList.remove("overflow-hidden");
+      window.dispatchEvent(new Event("siu:scroll-unlock"));
       window.removeEventListener("keydown", onKey);
     };
   }, [open]);
@@ -140,6 +142,7 @@ export function SiteHeader({ overlay }: { overlay: boolean }) {
       <div
         id="site-menu"
         hidden={!open}
+        data-lenis-prevent
         className="fixed inset-x-0 bottom-0 top-16 z-40 overflow-y-auto bg-night/97 px-6 pb-10 pt-6 backdrop-blur-xl lg:hidden"
       >
         <nav aria-label={t.nav.main} className="flex flex-col">

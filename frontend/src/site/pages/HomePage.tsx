@@ -152,7 +152,8 @@ function StillHero() {
  * The 3D story: a pinned, full-screen arena. Scrolling moves one camera from the paddle close-up, out over both
  * courts as the floodlights come on, along the ball's serve, and down to the net, where the real footage follows.
  */
-function CinematicHero({ tier }: { tier: Tier }) {
+/** `onFail`: the 3D could not start (chunk failed to load, no context); the page switches to the still hero. */
+function CinematicHero({ tier, onFail }: { tier: Tier; onFail: () => void }) {
   const { t } = useCopy();
   const facts = useFacts();
   const section = useRef<HTMLElement>(null);
@@ -183,6 +184,8 @@ function CinematicHero({ tier }: { tier: Tier }) {
               setReady(true);
               window.dispatchEvent(new Event("siu:3d-ready"));
             },
+            // GPU context lost (driver reset, phone under memory pressure): show the still until it comes back.
+            onLost: () => !cancelled && setReady(false),
           }),
         )
         .then((a) => {
@@ -192,7 +195,10 @@ function CinematicHero({ tier }: { tier: Tier }) {
           a.setActive(inView && !document.hidden);
           if (import.meta.env.DEV) (window as unknown as { __siuArena?: Arena }).__siuArena = a;
         })
-        .catch(() => window.dispatchEvent(new Event("siu:3d-ready")));
+        .catch(() => {
+          window.dispatchEvent(new Event("siu:3d-ready"));
+          if (!cancelled) onFail();
+        });
     };
     if (document.readyState === "complete") boot();
     else window.addEventListener("load", boot, { once: true });
@@ -213,7 +219,11 @@ function CinematicHero({ tier }: { tier: Tier }) {
     io.observe(sec);
     const onVisibility = () => arena.current?.setActive(inView && !document.hidden);
     document.addEventListener("visibilitychange", onVisibility);
-    const ro = new ResizeObserver(() => arena.current?.resize());
+    // A new viewport height changes the scroll progress too: keep the camera in step with the captions.
+    const ro = new ResizeObserver(() => {
+      arena.current?.resize();
+      arena.current?.setProgress(progress());
+    });
     ro.observe(el);
     const onMove = (e: PointerEvent) =>
       arena.current?.setPointer((e.clientX / window.innerWidth - 0.5) * 2, (e.clientY / window.innerHeight - 0.5) * 2);
@@ -233,18 +243,19 @@ function CinematicHero({ tier }: { tier: Tier }) {
   }, [tier]);
 
   const heroOut = smoothstep(0.015, 0.12, p);
-  const fadeOut = smoothstep(0.88, 0.99, p);
-  const scrim = smoothstep(0.2, 0.3, p) * (1 - fadeOut);
+  const dim = 0.55 * smoothstep(0.88, 1, p);
+  const scrim = smoothstep(0.2, 0.3, p);
   const captions = t.home.captions(facts.courts);
   const windows: [number, number][] = [
     [0.3, 0.52],
     [0.56, 0.76],
-    [0.8, 0.97],
+    [0.8, 1.2], // stays on: the next section pushes it away
   ];
   const explore = (e: MouseEvent<HTMLAnchorElement>) => {
     const sec = section.current;
     if (!sec) return;
     e.preventDefault();
+    e.stopPropagation(); // smooth scroll would otherwise follow the #experience link instead
     scrollToY(sec.offsetTop + 0.45 * (sec.offsetHeight - window.innerHeight));
   };
 
@@ -259,7 +270,7 @@ function CinematicHero({ tier }: { tier: Tier }) {
         <canvas
           ref={canvas}
           className={clsx("absolute inset-0 size-full transition-opacity duration-1000", !ready && "opacity-0")}
-          style={ready ? { opacity: 1 - fadeOut } : undefined}
+          style={ready ? { opacity: 1 - dim } : undefined}
           aria-hidden
         />
         <div
@@ -281,6 +292,7 @@ function CinematicHero({ tier }: { tier: Tier }) {
             heroOut > 0.9 && "pointer-events-none",
           )}
           style={{ opacity: 1 - heroOut, transform: `translate3d(0, ${-heroOut * 80}px, 0)` }}
+          inert={heroOut > 0.9}
         >
           <HeroCopy onExplore={explore} />
         </div>
@@ -647,12 +659,12 @@ function firstVisit(): boolean {
 export function HomePage() {
   const { t } = useCopy();
   usePageMeta(t.home.metaTitle, t.home.metaDescription);
-  const [tier] = useState(liveTier);
+  const [tier, setTier] = useState(liveTier);
   const [intro, setIntro] = useState(() => Boolean(tier) && firstVisit());
   return (
     <>
       {intro ? <Preloader onDone={() => setIntro(false)} /> : null}
-      {tier ? <CinematicHero tier={tier} /> : <StillHero />}
+      {tier ? <CinematicHero tier={tier} onFail={() => setTier(null)} /> : <StillHero />}
       <MarqueeBand />
       <EnterScene />
       <Experiences />

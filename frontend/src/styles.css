@@ -332,6 +332,14 @@
   html.has-cursor summary {
     cursor: none;
   }
+  /* A modal dialog paints above the custom cursor, so it keeps the normal pointer. */
+  html.has-cursor dialog[open],
+  html.has-cursor dialog[open] * {
+    cursor: auto;
+  }
+  html.has-cursor dialog[open] :is(a, button, summary) {
+    cursor: pointer;
+  }
   .cursor-dot {
     width: 6px;
     height: 6px;

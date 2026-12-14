@@ -8,14 +8,25 @@ const fine = () => typeof window.matchMedia === "function" && window.matchMedia(
 const reduced = () => typeof window.matchMedia === "function" && window.matchMedia("(prefers-reduced-motion: reduce)").matches;
 
 let lenis: Lenis | null = null;
+/** Open scroll locks (intro, gallery viewer, menu). Counted at module level so a lock taken before Lenis loads, or
+ * released on a page without smooth scroll, is never lost. */
+let locks = 0;
+if (typeof window !== "undefined") {
+  window.addEventListener("siu:scroll-lock", () => {
+    locks++;
+    lenis?.stop();
+  });
+  window.addEventListener("siu:scroll-unlock", () => {
+    locks = Math.max(0, locks - 1);
+    if (!locks) lenis?.start();
+  });
+}
 
 /** Smooth, inertial wheel scrolling on computers (touch keeps native scrolling). Off for reduced motion. */
 export function useSmoothScroll(enabled: boolean, routeKey: string): void {
   useEffect(() => {
     if (!enabled || !fine() || reduced()) return;
     let cancelled = false;
-    const stop = () => lenis?.stop();
-    const start = () => lenis?.start();
     import("lenis").then(({ default: L }) => {
       if (cancelled) return;
       lenis = new L({
@@ -24,14 +35,10 @@ export function useSmoothScroll(enabled: boolean, routeKey: string): void {
         lerp: 0.09,
         prevent: (node: HTMLElement) => Boolean(node.closest?.("dialog, [data-lenis-prevent]")),
       });
-      if (document.documentElement.dataset.intro === "pending") lenis.stop();
+      if (locks > 0) lenis.stop();
     });
-    window.addEventListener("siu:scroll-lock", stop);
-    window.addEventListener("siu:scroll-unlock", start);
     return () => {
       cancelled = true;
-      window.removeEventListener("siu:scroll-lock", stop);
-      window.removeEventListener("siu:scroll-unlock", start);
       lenis?.destroy();
       lenis = null;
     };
@@ -163,15 +170,16 @@ export function Preloader({ onDone }: { onDone: () => void }) {
   const [leaving, setLeaving] = useState(false);
   const target = useRef(12);
   const done = useRef(false);
+  const exit = useRef(0);
+  const release = useRef<(() => void) | null>(null);
 
   const finish = (fast = false) => {
     if (done.current) return;
     done.current = true;
     setLeaving(true);
-    window.setTimeout(
+    exit.current = window.setTimeout(
       () => {
-        delete document.documentElement.dataset.intro;
-        window.dispatchEvent(new Event("siu:scroll-unlock"));
+        release.current?.();
         try {
           sessionStorage.setItem("siu.intro", "1");
         } catch {
@@ -187,6 +195,13 @@ export function Preloader({ onDone }: { onDone: () => void }) {
     const root = document.documentElement;
     root.dataset.intro = "pending";
     window.dispatchEvent(new Event("siu:scroll-lock"));
+    let released = false;
+    release.current = () => {
+      if (released) return;
+      released = true;
+      delete root.dataset.intro;
+      window.dispatchEvent(new Event("siu:scroll-unlock"));
+    };
     const started = performance.now();
     const loading = () => (target.current = Math.max(target.current, 62));
     const ready = () => (target.current = 100);
@@ -197,7 +212,12 @@ export function Preloader({ onDone }: { onDone: () => void }) {
     let shown = 0;
     const tick = () => {
       const elapsed = performance.now() - started;
-      if (elapsed > 3400) target.current = 100;
+      if (elapsed > 3400) {
+        // Deadline: end the intro now, whatever is still loading.
+        setCount(100);
+        finish(true);
+        return;
+      }
       const goal = elapsed < 900 ? Math.min(target.current, 90) : target.current;
       shown = Math.min(goal, shown + Math.max(0.35, (goal - shown) * 0.07));
       setCount(shown);
@@ -209,6 +229,10 @@ export function Preloader({ onDone }: { onDone: () => void }) {
     window.addEventListener("keydown", onKey);
     return () => {
       cancelAnimationFrame(raf);
+      window.clearTimeout(exit.current);
+      // Leaving mid-intro (e.g. Back) must not keep the next page locked.
+      release.current?.();
+      release.current = null;
       window.removeEventListener("siu:3d-loading", loading);
       window.removeEventListener("siu:3d-ready", ready);
       window.removeEventListener("keydown", onKey);

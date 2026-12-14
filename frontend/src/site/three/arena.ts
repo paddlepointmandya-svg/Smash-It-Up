@@ -56,7 +56,10 @@ export interface Arena {
 interface Options {
   tier: Tier;
   logoUrl: string;
+  /** Called after the first real frame, and again after the GPU context comes back. */
   onReady: () => void;
+  /** Called when the GPU context is lost: show the still until it is back. */
+  onLost?: () => void;
 }
 
 // Real dimensions in metres.
@@ -212,18 +215,18 @@ function cameraKeys(aspect: number): Key[] {
       { p: 0.3, pos: v(A + 2.2, 1.9, 11.5), look: v(A + 0.3, 3.2, -4), fov: 52 },
       { p: 0.45, pos: v(7.8, 5.2, 16.5), look: v(-1.2, 1.5, -0.5), fov: 44 },
       { p: 0.64, pos: v(A + 2.6, 2.3, 9.6), look: v(A - 0.4, 1, -2.5), fov: 40 },
-      { p: 0.82, pos: v(A + 1.1, 1.75, 4.6), look: v(A - 0.9, 0.6, -5.2), fov: 42 },
-      { p: 1, pos: v(A + 0.3, 0.85, 1.9), look: v(A - 0.2, 0.62, -3), fov: 38 },
+      { p: 0.82, pos: v(A + 2, 1.7, 4.2), look: v(A - 0.9, 0.6, -5.2), fov: 42 },
+      { p: 1, pos: v(A + 1.2, 0.85, 1.9), look: v(A - 0.3, 0.62, -3), fov: 38 },
     ];
   }
   return [
-    { p: 0, pos: P.clone().add(v(0.02, -0.3, 3.2)), look: P.clone().add(v(0.02, -0.52, 0)), fov: 30 },
+    { p: 0, pos: P.clone().add(v(0.02, -0.3, 3.5)), look: P.clone().add(v(0.02, -0.545, 0)), fov: 30 },
     { p: 0.15, pos: P.clone().add(v(-0.08, 0.2, 3.6)), look: P.clone().add(v(-0.06, -0.1, 0)), fov: 34 },
     { p: 0.3, pos: v(A + 1.4, 1.5, 14), look: v(A + 0.2, 3.6, -4), fov: 62 },
     { p: 0.45, pos: v(0.15, 33, 2.6), look: v(0, 0, 0), fov: 54, roll: Math.PI / 2 },
     { p: 0.64, pos: v(A + 1.6, 2.6, 11), look: v(A - 0.3, 1.1, -2), fov: 58 },
-    { p: 0.82, pos: v(A + 0.8, 1.8, 5.2), look: v(A - 0.8, 0.6, -5.5), fov: 56 },
-    { p: 1, pos: v(A + 0.2, 0.9, 2.2), look: v(A - 0.2, 0.62, -3), fov: 52 },
+    { p: 0.82, pos: v(A + 2, 1.9, 4.4), look: v(A - 0.8, 0.6, -5.5), fov: 56 },
+    { p: 1, pos: v(A + 1.2, 0.9, 2.2), look: v(A - 0.3, 0.62, -3), fov: 52 },
   ];
 }
 
@@ -256,6 +259,7 @@ export async function createArena(canvasEl: HTMLCanvasElement, opts: Options): P
   renderer.shadowMap.enabled = high;
   renderer.shadowMap.type = PCFSoftShadowMap;
   const maxAniso = renderer.capabilities.getMaxAnisotropy();
+  const gl = renderer.getContext();
 
   const disposables: { dispose(): void }[] = [];
   const keep = <T extends { dispose(): void }>(x: T): T => {
@@ -521,10 +525,19 @@ export async function createArena(canvasEl: HTMLCanvasElement, opts: Options): P
     rim.intensity = 7 * closeUp + 1;
     kick.intensity = 2.2 * closeUp;
 
-    // Paddle: idle float, then the serve swing.
+    // Paddle: idle float, the serve swing, then the follow-through takes it back and out of the camera's way.
     const swing = smooth(span(p, 0.5, 0.58));
-    paddle.group.position.set(P.x - 0.06, P.y + 0.04 + Math.sin(t * 0.8) * 0.012 * (1 - swing), P.z - swing * 0.18);
-    paddle.group.rotation.set(0.12 + py * 0.08 * hero, 0.18 + Math.sin(t * 0.38) * 0.18 * (1 - swing) + px * 0.25 * hero, -0.38 + swing * 1.15);
+    const follow = smooth(span(p, 0.58, 0.68));
+    paddle.group.position.set(
+      P.x - 0.06 - follow * 0.8,
+      P.y + 0.04 + Math.sin(t * 0.8) * 0.012 * (1 - swing) - follow * 0.45,
+      P.z - swing * 0.18 + follow * 0.9,
+    );
+    paddle.group.rotation.set(
+      0.12 + py * 0.08 * hero,
+      0.18 + Math.sin(t * 0.38) * 0.18 * (1 - swing) + px * 0.25 * hero,
+      -0.38 + swing * 1.15 + follow * 0.6,
+    );
 
     // Ball: hovers by the paddle, then flies over the net, lands and bounces on.
     const fly = span(p, 0.54, 0.9);
@@ -543,11 +556,21 @@ export async function createArena(canvasEl: HTMLCanvasElement, opts: Options): P
   const render = () => {
     update();
     renderer.render(scene, camera);
-    if (!readySent) {
+    // three.js skips drawing while the context is lost, so only a frame drawn on a live context counts as ready.
+    if (!readySent && !gl.isContextLost()) {
       readySent = true;
       opts.onReady();
     }
   };
+  const onLost = () => {
+    readySent = false;
+    opts.onLost?.();
+  };
+  const onRestored = () => {
+    readySent = false; // the next drawn frame announces readiness again
+  };
+  canvasEl.addEventListener("webglcontextlost", onLost);
+  canvasEl.addEventListener("webglcontextrestored", onRestored);
 
   const loop = (now: number) => {
     const raw = (now - last) / 1000;
@@ -623,6 +646,8 @@ export async function createArena(canvasEl: HTMLCanvasElement, opts: Options): P
     dispose() {
       active = false;
       if (raf) cancelAnimationFrame(raf);
+      canvasEl.removeEventListener("webglcontextlost", onLost);
+      canvasEl.removeEventListener("webglcontextrestored", onRestored);
       for (const d of disposables) d.dispose();
       renderer.dispose();
     },
