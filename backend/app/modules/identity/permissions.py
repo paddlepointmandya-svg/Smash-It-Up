@@ -16,7 +16,7 @@ PERMISSIONS: dict[str, str] = {
     "courts.manage": "Manage courts, operating hours and maintenance blocks",
     "pricing.manage": "Manage pricing rules",
     "settings.manage": "Manage business settings and booking policy",
-    "qr.manage": "Manage and rotate printed QR codes",
+    "qr.manage": "View and print the venue's QR codes",
     "staff.manage": "Manage staff accounts and roles",
     "audit.view": "View the audit log",
     "reports.view": "View financial and operational reports",

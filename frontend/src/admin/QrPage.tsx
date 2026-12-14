@@ -1,8 +1,7 @@
-import { useMutation, useQueryClient } from "@tanstack/react-query";
-import { Download, Printer, RotateCcw } from "lucide-react";
+import { Download, Printer } from "lucide-react";
 import { useEffect, useState } from "react";
-import { Button, Card, Dialog, ErrorNotice, Pill, Skeleton, useToast } from "../design-system";
-import { api, apiBlobUrl, request } from "../lib/api";
+import { Button, Card, ErrorNotice, Pill, Skeleton } from "../design-system";
+import { apiBlobUrl, request } from "../lib/api";
 import { formatDateTime } from "../lib/format";
 import { useQrCodes } from "../lib/queries";
 import type { QrCodeRow } from "../lib/types";
@@ -41,7 +40,7 @@ function shortUrl(url: string): string {
   return url.replace(/^https?:\/\//, "");
 }
 
-function QrCard({ code, onRotate }: { code: QrCodeRow; onRotate: () => void }) {
+function QrCard({ code }: { code: QrCodeRow }) {
   const src = useQrImage(code.id);
   return (
     <Card className="flex flex-col gap-3 p-4">
@@ -63,9 +62,6 @@ function QrCard({ code, onRotate }: { code: QrCodeRow; onRotate: () => void }) {
         </Button>
         <Button size="sm" variant="secondary" icon={<Download className="size-4" aria-hidden />} onClick={() => void download(code, "png")}>
           PNG
-        </Button>
-        <Button size="sm" variant="ghost" icon={<RotateCcw className="size-4" aria-hidden />} onClick={onRotate}>
-          Replace code
         </Button>
       </div>
     </Card>
@@ -99,17 +95,6 @@ function PrintPoster({ code }: { code: QrCodeRow }) {
 
 export function QrPage() {
   const codes = useQrCodes();
-  const qc = useQueryClient();
-  const toast = useToast();
-  const [rotating, setRotating] = useState<QrCodeRow | null>(null);
-  const rotate = useMutation({
-    mutationFn: (id: string) => api<QrCodeRow>(`/admin/qr-codes/${id}/rotate`, { method: "POST", audience: "staff" }),
-    onSuccess: async (fresh) => {
-      await qc.invalidateQueries({ queryKey: ["admin", "qr"] });
-      toast({ tone: "ok", title: "New code created", body: `Print and replace the sticker for ${fresh.label}.` });
-      setRotating(null);
-    },
-  });
   const active = (codes.data ?? []).filter((c) => c.is_active);
   const retired = (codes.data ?? []).filter((c) => !c.is_active);
 
@@ -118,7 +103,10 @@ export function QrPage() {
       <div className="flex flex-wrap items-end justify-between gap-3 no-print">
         <div>
           <h1 className="display text-5xl">QR codes</h1>
-          <p className="text-mist">Stick one code on each court and one at the entrance.</p>
+          <p className="text-mist">
+            Stick one code on each court and one at the entrance. These codes never change, so print them once. If a sticker is
+            damaged, print the same code again.
+          </p>
         </div>
         <Button icon={<Printer className="size-5" aria-hidden />} onClick={() => window.print()} disabled={!active.length}>
           Print posters
@@ -132,12 +120,12 @@ export function QrPage() {
         <>
           <div className="grid gap-4 sm:grid-cols-2 xl:grid-cols-3 no-print">
             {active.map((c) => (
-              <QrCard key={c.id} code={c} onRotate={() => setRotating(c)} />
+              <QrCard key={c.id} code={c} />
             ))}
           </div>
           {retired.length ? (
             <details className="no-print">
-              <summary className="cursor-pointer text-mist">Retired codes ({retired.length})</summary>
+              <summary className="cursor-pointer text-mist">Old codes that no longer work ({retired.length})</summary>
               <ul className="mt-2 flex flex-col gap-1 text-sm text-fog">
                 {retired.map((c) => (
                   <li key={c.id}>
@@ -150,29 +138,6 @@ export function QrPage() {
           <PrintSheet codes={active} />
         </>
       )}
-      {rotating ? (
-        <Dialog
-          open
-          onClose={() => setRotating(null)}
-          title="Replace this QR code?"
-          footer={
-            <>
-              <Button variant="ghost" onClick={() => setRotating(null)}>
-                Keep current code
-              </Button>
-              <Button variant="danger" loading={rotate.isPending} onClick={() => rotate.mutate(rotating.id)}>
-                Replace code
-              </Button>
-            </>
-          }
-        >
-          <p>
-            The printed sticker for <span className="font-semibold">{rotating.label}</span> stops working immediately. Use this if a sticker was
-            damaged, copied or covered with a fake code, and print the new one right away.
-          </p>
-          <ErrorNotice error={rotate.error} />
-        </Dialog>
-      ) : null}
     </div>
   );
 }

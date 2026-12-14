@@ -35,7 +35,7 @@ Format: context → decision → consequences. Newest last. Status: Accepted unl
 ### ADR-011 — Availability freshness by polling (15 s)
 **Decision:** TanStack Query polling + refetch on focus; the server is authoritative at write time (409 on conflict). **Consequences:** simple and robust; SSE per facility can come later without API changes to booking.
 
-### ADR-012 — QR codes: rotatable records for print, HMAC links for bookings
+### ADR-012 — QR codes: rotatable records for print, HMAC links for bookings *(print part superseded by ADR-030)*
 **Decision:** printed QR codes (`/q/{code}`) are DB rows that can be rotated and counted; booking QR codes are stateless signed links (`/booking/{ref}?k=HMAC`). **Consequences:** a tampered or stolen sticker is fixed by rotation; booking links can't be guessed or enumerated.
 
 ### ADR-013 — `text` + CHECK constraints instead of PG enum types
@@ -154,6 +154,22 @@ Reception sells, rents, takes equipment back and reports damage. Repairs, restri
   step 2 registers `bookingMessage()`'s output rather than inventing new copy.
 - Unofficial libraries (whatsapp-web.js, Baileys) are rejected: they drive a personal account against WhatsApp's
   terms and risk the venue's number being banned — the number the whole business runs on.
+
+### ADR-030 — Printed QR codes are permanent (supersedes the print part of ADR-012)
+**Context:** the owner wants stickers printed once and never replaced. Rotation does not defend the real risk: a fake
+sticker placed over ours points to the attacker's site, which rotating our code cannot stop; it only breaks our own
+printed stickers. A court QR grants nothing beyond the public booking page, so it holds no secret.
+**Decision:** each code is readable and derived from what it opens — the court slug (`/q/court-1`) or the facility
+slug for the entrance (`/q/smash-it-up`), with `<venue>-<court>` and then a random code only on collision.
+`ensure_default_codes` creates it once and never regenerates it, and because it comes from slugs, seeding a fresh
+database recreates exactly the printed codes. Migration 0010 switches codes created before this decision in place
+(same rows, so scan counts and booking links stay). The rotate endpoint, service and admin button are removed.
+Security stays where it was: phone OTP, verified payments, signed booking links, the domain printed under each code,
+tamper-evident stickers. The "Find us" sticker points at `/directions`, which hands over to Google Maps, so the map
+link can change without reprinting. Codes render at error-correction level Q (25%) so a scuffed sticker still scans.
+**Consequences:** a sticker works for the life of the domain, so the production domain must be fixed before printing
+and kept for good (`smashitup.in`, 14 Dec). To retire a court, deactivate it; reprinting a code is never needed.
+`rotated_from_id` stays in the schema as an unused legacy column (no schema change).
 
 
 ### ADR-031 — The public website is a layer over the booking app, not a second system

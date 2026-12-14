@@ -123,7 +123,7 @@ CHECK `ck_sales_money`: all ≥ 0 and `refunded_paise + refund_pending_paise ≤
 **refunds** — `id`, `payment_id`, `sale_id`, `amount_paise` (> 0), `status` (`pending`|`processed`|`failed`), `reason`, `provider_refund_id` (unique), `method` (`provider` for gateway refunds; `cash`|`upi`|`card`|`bank_transfer`|`other` for settled counter refunds), `reference`, `processed_by_user_id`, `created_by_type`, `created_by_id`, `created_at`, `processed_at` (required when processed — CHECK). Σ refunds ≤ payment amount, enforced under a payment row lock. Counter (manual) refunds start `pending` and become `processed` only when reception settles them (ADR-020); gateway refunds follow the provider (`refund.processed` webhook).
 
 ### 3.5 QR (Phase 3)
-**qr_codes** — `id`, `facility_id`, `court_id` (required iff `kind='court'`), `kind` (`facility`|`court`), `code` (unique random slug used in `/q/{code}`), `label`, `is_active`, `scan_count`, `last_scanned_at`, `rotated_from_id`, `created_at`, `deactivated_at`. One active code per `(facility, kind, court)`.
+**qr_codes** — `id`, `facility_id`, `court_id` (required iff `kind='court'`), `kind` (`facility`|`court`), `code` (unique, permanent and readable, used in `/q/{code}`: the court slug or the facility slug, ADR-030), `label`, `is_active`, `scan_count`, `last_scanned_at`, `rotated_from_id` (legacy, unused since ADR-030), `created_at`, `deactivated_at`. One active code per `(facility, kind, court)`.
 Booking QR codes are **not stored**: they encode `/booking/{reference}?k={HMAC(booking_id)}` (ADR-012).
 
 ### 3.6 Inventory, equipment and rentals (Phase 5, migration 0005; ADR-024)

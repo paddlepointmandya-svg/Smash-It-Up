@@ -1,4 +1,10 @@
-"""Printed QR codes (rotatable DB records) and signed booking links (stateless HMAC) — ADR-012."""
+"""Printed QR codes (permanent DB records, ADR-030) and signed booking links (stateless HMAC, ADR-012).
+
+A printed code is readable and derived from what it opens: the court slug (``/q/court-1``) or the facility slug
+for the entrance (``/q/smash-it-up``), then ``<venue>-<court>``, and a random code only when both are taken.
+It is created once and never replaced, so a sticker works for the life of the domain. To retire a court,
+deactivate the court; there is nothing to reprint.
+"""
 
 from __future__ import annotations
 
@@ -7,7 +13,7 @@ import uuid
 from typing import Literal
 
 import segno
-from sqlalchemy import select, update
+from sqlalchemy import exists, select, update
 from sqlalchemy.exc import IntegrityError
 from sqlalchemy.orm import Session
 
@@ -16,8 +22,6 @@ from app.core.config import get_settings
 from app.core.errors import NotFound
 from app.core.ids import qr_slug
 from app.core.security import sign_value, verify_signed_value
-from app.modules.audit.service import Actor
-from app.modules.audit.service import record as audit
 from app.modules.bookings.models import Booking
 from app.modules.facilities.models import Court, Facility
 from app.modules.qr.models import QrCode
@@ -34,24 +38,27 @@ def find_active(db: Session, code: str) -> QrCode | None:
     return db.scalar(select(QrCode).where(QrCode.code == code.strip().lower(), QrCode.is_active.is_(True)))
 
 
-def _create(
-    db: Session,
-    facility: Facility,
-    *,
-    kind: str,
-    court: Court | None,
-    label: str,
-    rotated_from: uuid.UUID | None = None,
-) -> QrCode:
-    for _ in range(5):
+CODE_MAX_LENGTH = 32  # qr_codes.code
+
+
+def preferred_codes(facility_slug: str, court_slug: str | None) -> list[str]:
+    """Readable codes for a target, best first (ADR-030). Migration 0010 applies the same rule to old codes."""
+    wanted = [court_slug, f"{facility_slug}-{court_slug}"] if court_slug else [facility_slug]
+    return [c for c in wanted if len(c) <= CODE_MAX_LENGTH]
+
+
+def _create(db: Session, facility: Facility, *, kind: str, court: Court | None, label: str) -> QrCode:
+    readable = preferred_codes(facility.slug, court.slug if court else None)
+    candidates = [c for c in readable if not db.scalar(select(exists().where(QrCode.code == c)))]
+    candidates += [qr_slug() for _ in range(5)]  # only when every readable code is taken
+    for code in candidates:
         qr = QrCode(
             id=uuid.uuid4(),
             facility_id=facility.id,
             court_id=court.id if court else None,
             kind=kind,
-            code=qr_slug(),
+            code=code,
             label=label,
-            rotated_from_id=rotated_from,
             created_at=clock.now(),
         )
         try:
@@ -65,7 +72,7 @@ def _create(
 
 
 def ensure_default_codes(db: Session, facility: Facility) -> list[QrCode]:
-    """One active facility code + one per active court. Idempotent."""
+    """One active facility code + one per active court. Idempotent: an existing code is never replaced."""
     created: list[QrCode] = []
     active = list(db.scalars(select(QrCode).where(QrCode.facility_id == facility.id, QrCode.is_active.is_(True))))
     if not any(q.kind == "facility" for q in active):
@@ -103,27 +110,6 @@ def resolve_scan(db: Session, code: str) -> tuple[QrCode, Facility, Court | None
     return qr, facility, court
 
 
-def rotate(db: Session, facility: Facility, qr_id: uuid.UUID, actor: Actor) -> QrCode:
-    old = db.scalar(select(QrCode).where(QrCode.id == qr_id, QrCode.facility_id == facility.id).with_for_update())
-    if old is None:
-        raise NotFound("QR code not found.")
-    court = db.get(Court, old.court_id) if old.court_id else None
-    old.is_active = False
-    old.deactivated_at = clock.now()
-    db.flush()
-    new = _create(db, facility, kind=old.kind, court=court, label=old.label, rotated_from=old.id)
-    audit(
-        db,
-        action="qr.rotated",
-        entity_type="qr_code",
-        entity_id=new.id,
-        actor=actor,
-        facility_id=facility.id,
-        details={"old_code_id": str(old.id), "label": old.label},
-    )
-    return new
-
-
 def get_code(db: Session, facility_id: uuid.UUID, qr_id: uuid.UUID) -> QrCode:
     qr = db.scalar(select(QrCode).where(QrCode.id == qr_id, QrCode.facility_id == facility_id))
     if qr is None:
@@ -146,7 +132,8 @@ def booking_url(booking: Booking) -> str:
 
 # --- rendering --------------------------------------------------------------------------------------------
 def render(data: str, fmt: Literal["svg", "png"] = "svg", scale: int = 10) -> bytes:
-    qr = segno.make(data, error="m")
+    # "q" (25% recovery): a printed sticker keeps scanning when it is scuffed, wet or partly covered.
+    qr = segno.make(data, error="q", micro=False)  # never a Micro QR: many phone cameras can't read them
     buffer = io.BytesIO()
     qr.save(buffer, kind=fmt, scale=max(1, min(scale, 40)), border=2, dark=QR_DARK, light=QR_LIGHT)
     return buffer.getvalue()

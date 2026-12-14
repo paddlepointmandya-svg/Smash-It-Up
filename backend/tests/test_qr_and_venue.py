@@ -1,8 +1,13 @@
 """QR codes, venue administration (courts, hours, pricing, policy) and the live board."""
 
+import importlib.util
 from datetime import UTC, datetime
+from pathlib import Path
 
 import pytest
+from alembic.migration import MigrationContext
+from alembic.operations import Operations
+from sqlalchemy import text
 
 from app.core import clock
 from tests.conftest import auth, customer_token, make_staff, staff_token
@@ -17,24 +22,93 @@ def owner(client, seeded):
     return staff_token(client)
 
 
-def test_default_qr_codes_resolve_and_count_scans(client, owner):
+def test_default_qr_codes_are_readable_resolve_and_count_scans(client, owner):
     codes = client.get(f"{API}/admin/qr-codes", headers=auth(owner)).json()
-    assert sorted(c["kind"] for c in codes) == ["court", "court", "facility"]
-    court = next(c for c in codes if c["kind"] == "court")
-    assert court["url"] == f"https://book.test/q/{court['code']}"
+    assert sorted((c["kind"], c["code"]) for c in codes) == [
+        ("court", "court-1"),
+        ("court", "court-2"),
+        ("facility", "smash-it-up"),
+    ]
+    court = next(c for c in codes if c["code"] == "court-1")
+    assert court["url"] == "https://book.test/q/court-1"
     for _ in range(2):
-        assert client.get(f"{API}/public/qr/{court['code']}").status_code == 200
+        r = client.get(f"{API}/public/qr/court-1")
+        assert r.status_code == 200 and (r.json()["kind"], r.json()["court_slug"]) == ("court", "court-1")
     again = {c["id"]: c for c in client.get(f"{API}/admin/qr-codes", headers=auth(owner)).json()}
     assert again[court["id"]]["scan_count"] == 2
+    entrance = client.get(f"{API}/public/qr/smash-it-up").json()
+    assert (entrance["kind"], entrance["court_slug"]) == ("facility", None)
+    assert client.get(f"{API}/public/qr/%20COURT-2%20").json()["court_slug"] == "court-2"  # typed by hand
 
 
-def test_rotating_a_qr_code_disables_the_old_sticker(client, owner):
-    court = next(c for c in client.get(f"{API}/admin/qr-codes", headers=auth(owner)).json() if c["kind"] == "court")
-    new = client.post(f"{API}/admin/qr-codes/{court['id']}/rotate", headers=auth(owner)).json()
-    assert new["code"] != court["code"] and new["court_id"] == court["court_id"]
-    r = client.get(f"{API}/public/qr/{court['code']}")
-    assert r.status_code == 404 and r.json()["error"]["code"] == "qr_inactive"
-    assert client.get(f"{API}/public/qr/{new['code']}").status_code == 200
+def test_printed_codes_are_permanent(client, owner):
+    before = {c["id"]: c["code"] for c in client.get(f"{API}/admin/qr-codes", headers=auth(owner)).json()}
+    again = client.post(f"{API}/admin/qr-codes/ensure", headers=auth(owner)).json()
+    assert {c["id"]: c["code"] for c in again} == before
+    some_id = next(iter(before))
+    assert client.post(f"{API}/admin/qr-codes/{some_id}/rotate", headers=auth(owner)).status_code in (404, 405)
+
+
+def _add_court(client, owner, *, code: str, slug: str, order: int) -> str:
+    r = client.post(
+        f"{API}/admin/courts",
+        headers=auth(owner),
+        json={"code": code, "slug": slug, "name": f"Court {code}", "sport": "pickleball", "display_order": order},
+    )
+    assert r.status_code == 201, r.text
+    return r.json()["id"]
+
+
+def test_a_taken_or_long_slug_falls_back_to_another_code(client, owner):
+    clash = _add_court(client, owner, code="X1", slug="smash-it-up", order=5)  # same as the entrance code
+    long = _add_court(client, owner, code="X2", slug="the-long-court-by-the-back-wall-1", order=6)  # 33 chars
+    codes = {c["court_id"]: c["code"] for c in client.get(f"{API}/admin/qr-codes", headers=auth(owner)).json()}
+    assert codes[clash] == "smash-it-up-smash-it-up"
+    assert len(codes[long]) == 10 and "-" not in codes[long]
+    assert client.get(f"{API}/public/qr/{codes[long]}").json()["court_slug"] == "the-long-court-by-the-back-wall-1"
+
+
+def _run_migration_0010(db) -> None:
+    path = Path(__file__).resolve().parents[1] / "alembic" / "versions" / "20261214_0010_permanent_qr_codes.py"
+    spec = importlib.util.spec_from_file_location("migration_0010", path)
+    assert spec and spec.loader
+    module = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(module)
+    with Operations.context(MigrationContext.configure(db.connection())):
+        module.upgrade()
+
+
+def test_migration_0010_makes_old_random_codes_readable_in_place(db, seeded_venue):
+    # Codes printed before ADR-030 were random, and a rotated sticker left a retired row behind.
+    db.execute(text("UPDATE qr_codes SET code = 'r' || substr(md5(id::text), 1, 9), scan_count = 7"))
+    db.execute(
+        text(
+            "INSERT INTO qr_codes (id, facility_id, court_id, kind, code, label, is_active, created_at) "
+            "SELECT gen_random_uuid(), facility_id, court_id, kind, 'oldsticker', label, false, now() "
+            "FROM qr_codes WHERE kind = 'facility'"
+        )
+    )
+    before = dict(db.execute(text("SELECT id, court_id FROM qr_codes WHERE is_active")).all())
+
+    _run_migration_0010(db)
+
+    after = db.execute(
+        text(
+            "SELECT q.id, q.court_id, q.code, q.scan_count, q.is_active, c.slug FROM qr_codes q "
+            "LEFT JOIN courts c ON c.id = q.court_id"
+        )
+    ).all()
+    active = [r for r in after if r.is_active]
+    assert {r.id: r.court_id for r in active} == before  # same rows, same targets
+    assert sorted(r.code for r in active) == ["court-1", "court-2", "smash-it-up"]
+    assert all(r.code == (r.slug or "smash-it-up") and r.scan_count == 7 for r in active)
+    assert [r.code for r in after if not r.is_active] == ["oldsticker"]  # retired rows are left alone
+    _run_migration_0010(db)  # running it again changes nothing
+    assert sorted(db.execute(text("SELECT code FROM qr_codes WHERE is_active")).scalars()) == [
+        "court-1",
+        "court-2",
+        "smash-it-up",
+    ]
 
 
 def test_qr_images_svg_and_png(client, owner):
@@ -84,7 +158,7 @@ def test_new_court_is_bookable_and_gets_a_qr(client, owner):
         == 200
     )
     codes = client.get(f"{API}/admin/qr-codes", headers=auth(owner)).json()
-    assert any(c["court_id"] == court_id for c in codes)
+    assert [c["code"] for c in codes if c["court_id"] == court_id] == ["pickleball-1"]
     avail = client.get(
         f"{API}/public/facilities/smash-it-up/availability",
         params={"date": "2026-12-01", "duration_minutes": 60, "court_id": court_id},

@@ -10,7 +10,7 @@
 | Information disclosure | Enumerating other people's bookings; staff harvesting phone numbers | Customers see only their own data, scoped to the request's venue; public booking view needs an HMAC token; phones masked in public views; full phone numbers (and phone search) in admin booking views only with `customers.view` |
 | Denial of service | Bots holding every slot | OTP required to hold; max 2 active holds per customer; 10-min hold TTL; edge rate limits |
 | Elevation of privilege | Reception issuing refunds; a venue manager granting access elsewhere | Permission checks on every admin route; refunds require `payments.refund` (manager/owner); only owners grant owner/manager roles; staff admins whose `staff.manage` comes from a venue-scoped role grant roles at that venue only and cannot edit centrally managed accounts |
-| QR phishing | Fake sticker over the real court QR | QR domain printed under the code; payment only via the official domain/gateway; tamper-evident stickers; rotate codes from admin |
+| QR phishing | Fake sticker over the real court QR | QR domain printed under the code; payment only via the official domain/gateway; tamper-evident stickers; codes are permanent (ADR-030), so a fake sticker is fixed by peeling it off, never by reprinting ours |
 
 ## 2. Authentication
 - **Staff:** email + password (argon2id, `argon2-cffi` defaults, auto-rehash). Constant-time dummy verify for unknown emails. Lockout fields on `users`.
