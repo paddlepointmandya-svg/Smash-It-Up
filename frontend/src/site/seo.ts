@@ -26,7 +26,7 @@ function setCanonical(href: string): void {
 export function usePageMeta(title: string, description: string): void {
   const { pathname } = useLocation();
   useEffect(() => {
-    const full = pathname === "/" ? `Smash It Up · ${title}` : `${title} · Smash It Up`;
+    const full = pathname === "/" ? `Smash It Up Mandya · ${title}` : `${title} · Smash It Up Mandya`;
     const url = `${publicOrigin()}${pathname === "/" ? "/" : pathname}`;
     document.title = full;
     setMeta('meta[name="description"]', "name", "description", description);
