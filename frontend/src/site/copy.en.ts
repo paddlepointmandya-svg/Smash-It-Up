@@ -71,9 +71,9 @@ export const en = {
     updates: "Updates every 30 seconds",
   },
   home: {
-    metaTitle: "Pickleball courts in Mandya",
+    metaTitle: "Indoor pickleball courts in Mandya",
     metaDescription:
-      "Smash It Up: two indoor pickleball courts on Bannur Road, Mandya. See which courts are free right now and book your slot. Play hard. Stay active.",
+      "Two indoor pickleball courts on Bannur Road, Mandya. See which courts are free right now, check prices and send a booking request. Play Hard. Stay Active.",
     heroKicker: "Pickleball · Bannur Road, Mandya",
     heroLines: ["Your space.", "Your energy.", "Your experience."],
     heroSub: "Step inside. Explore something different. Make every visit unforgettable.",
@@ -134,9 +134,9 @@ export const en = {
   },
   cursor: { view: "View", play: "Play", open: "Open" },
   play: {
-    metaTitle: "Play pickleball",
+    metaTitle: "Play pickleball in Mandya, indoor courts",
     metaDescription:
-      "Hire a whole pickleball court in Mandya for singles or doubles, rent paddles and balls at the desk, and learn the game in 30 seconds.",
+      "Hire a whole indoor pickleball court in Mandya for singles or doubles. Paddles and balls to rent at the desk, and a 30-second guide to the game.",
     kicker: "Play",
     title: ["Pickleball,", "your way."],
     body: (f: Facts) => `${f.courts} indoor courts on Bannur Road. Grab a partner for singles or three friends for doubles.`,
@@ -163,9 +163,9 @@ export const en = {
     ctaTitle: "Ready to play?",
   },
   pricing: {
-    metaTitle: "Pricing",
+    metaTitle: "Pickleball court price in Mandya",
     metaDescription:
-      "Court hire prices at Smash It Up, Mandya, straight from our booking system, plus paddle rental and cancellation terms.",
+      "Pickleball court hire prices in Mandya, straight from our booking system, plus paddle rental, how to pay and the cancellation policy.",
     kicker: "Pricing",
     title: ["One court.", "One price."],
     body: "You pay for the court, not per player. Prices come straight from our booking system.",
@@ -183,7 +183,7 @@ export const en = {
     cancelLink: "Read the cancellation policy",
   },
   tour: {
-    metaTitle: "Venue walkthrough",
+    metaTitle: "Indoor pickleball court tour, Mandya",
     metaDescription: "Walk through Smash It Up in photos and video: the building, the hall, the courts and the gear.",
     kicker: "Walkthrough",
     title: "Explore Smash It Up",
@@ -213,7 +213,7 @@ export const en = {
     },
   },
   gallery: {
-    metaTitle: "Gallery",
+    metaTitle: "Pickleball court photos, Mandya",
     metaDescription: "Photos and video of the pickleball courts, the gear and the building at Smash It Up, Mandya.",
     kicker: "Gallery",
     title: "From the courts",
@@ -226,7 +226,7 @@ export const en = {
     video: "Video",
   },
   about: {
-    metaTitle: "About",
+    metaTitle: "About us, pickleball in Mandya",
     metaDescription: "Smash It Up is a pickleball venue on Bannur Road, Mandya, operated by KVS Ventures.",
     kicker: "About",
     title: ["Built for", "the game."],
@@ -247,7 +247,7 @@ export const en = {
     kvsBody: "KVS Ventures runs Smash It Up, from the courts to the booking system you're using now.",
   },
   visit: {
-    metaTitle: "Visit and contact",
+    metaTitle: "Address and directions, Bannur Road, Mandya",
     metaDescription:
       "Find Smash It Up at KT No 71, 9th Cross, Chamundeswari Nagar, opposite District Jail, Bannur Road, Mandya 571401. Directions, phone and WhatsApp.",
     kicker: "Visit",
@@ -267,8 +267,8 @@ export const en = {
     ],
   },
   faq: {
-    metaTitle: "FAQ",
-    metaDescription: "Answers about booking, prices, opening hours, cancellations and paddle rental at Smash It Up, Mandya.",
+    metaTitle: "Pickleball in Mandya FAQ",
+    metaDescription: "Answers about booking a pickleball court in Mandya: prices, opening hours, cancellation, paddle rental and paying at the desk.",
     kicker: "FAQ",
     title: "Good questions",
     body: "Can't find your answer? Call or WhatsApp the desk.",
